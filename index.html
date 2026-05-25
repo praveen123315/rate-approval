@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0d1b35">
+  <title>Order Approvals</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+  /* ══════════════════════════════════════════════════════
+     CSS VARIABLES & RESET
+  ══════════════════════════════════════════════════════ */
+  *, *::before, *::after {
+    box-sizing: border-box; margin: 0; padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :root {
+    --ink:         #0d1b35;
+    --ink2:        #1e3a5f;
+    --surface:     #ffffff;
+    --bg:          #eef2f7;
+    --border:      #dde3ec;
+    --muted:       #64748b;
+    --light:       #94a3b8;
+    --gold:        #f59e0b;
+    --gold-d:      #d97706;
+    --blue:        #2563eb;
+    --blue-bg:     #eff6ff;
+    --blue-border: #bfdbfe;
+
+    --pending:       #dc2626;
+    --pending-bg:    #fef2f2;
+    --pending-bdr:   #fecaca;
+    --review:        #d97706;
+    --review-bg:     #fffbeb;
+    --review-bdr:    #fcd34d;
+    --approved:      #16a34a;
+    --approved-bg:   #f0fdf4;
+    --approved-bdr:  #86efac;
+    --stopped:       #6b7280;
+    --stopped-bg:    #f9fafb;
+    --stopped-bdr:   #e5e7eb;
+
+    --r:      12px;
+    --r-sm:   8px;
+    --r-pill: 999px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 20px rgba(0,0,0,0.1);
+    --shadow-lg: 0 12px 40px rgba(0,0,0,0.15);
+    --t:      0.18s ease;
+  }
+
+  html, body {
+    height: 100%;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.55;
+    overscroll-behavior: none;
+  }
+
+  /* ══════════════════════════════════════════════════════
+     FULL-SCREEN SPINNER (initial load)
+  ══════════════════════════════════════════════════════ */
+  #splash {
+    position: fixed; inset: 0;
+    background: var(--ink);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 18px; z-index: 9999;
+    transition: opacity 0.4s ease;
+  }
+
+  #splash.gone { opacity: 0; pointer-events: none; }
+  #splash .s-logo { font-size: 44px; animation: bob 1.8s ease-in-out infinite; }
+  @keyframes bob { 0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)} }
+
+  #splash .s-ring {
+    width: 38px; height: 38px;
+    border: 3px solid rgba(255,255,255,0.15);
+    border-top-color: var(--gold);
+    border-radius: 50%;
+    animation: spin 0.75s linear infinite;
+  }
+
+  #splash .s-msg {
+    color: rgba(255,255,255,0.55);
+    font-size: 13px; font-weight: 500;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ══════════════════════════════════════════════════════
+     MAIN APP SHELL
+  ══════════════════════════════════════════════════════ */
+  #app { display: none; min-height: 100vh; }
+  #app.show { display: block; }
+
+  /* ── HEADER ── */
+  #hdr {
+    position: fixed; top: 0; left: 0; right: 0;
+    background: var(--ink);
+    height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px;
+    z-index: 300;
+    box-shadow: 0 2px 12px rgba(13,27,53,0.4);
+  }
+
+  .hdr-l { display: flex; align-items: center; gap: 9px; }
+
+  .hdr-icon {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: rgba(255,255,255,0.1);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; flex-shrink: 0;
+  }
+
+  .hdr-title {
+    font-size: 15px; font-weight: 800; color: #fff;
+    letter-spacing: -0.4px; line-height: 1.1;
+  }
+
+  .hdr-count {
+    font-size: 10px; color: rgba(255,255,255,0.5);
+    font-weight: 500;
+  }
+
+  .hdr-r { display: flex; align-items: center; gap: 6px; }
+
+  .hdr-btn {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+    border: none; cursor: pointer; color: #fff;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background var(--t);
+  }
+
+  .hdr-btn:active { background: rgba(255,255,255,0.22); }
+  .hdr-btn.spinning svg, .hdr-btn.spinning { animation: spin 0.65s linear infinite; }
+
+  .share-hdr-btn {
+    background: rgba(245,158,11,0.2);
+    border: 1px solid rgba(245,158,11,0.35);
+    color: var(--gold);
+    font-size: 13px; font-weight: 700;
+    padding: 0 11px; width: auto; border-radius: 20px;
+    gap: 5px;
+  }
+
+  .share-hdr-btn:active { background: rgba(245,158,11,0.35); }
+
+  /* ── STATS STRIP ── */
+  #stats {
+    position: fixed; top: 56px; left: 0; right: 0;
+    background: var(--ink2);
+    height: 38px;
+    display: flex; align-items: center; gap: 5px;
+    padding: 0 12px;
+    overflow-x: auto; scrollbar-width: none;
+    z-index: 299;
+  }
+
+  #stats::-webkit-scrollbar { display: none; }
+
+  .stat-p {
+    flex-shrink: 0;
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(255,255,255,0.08);
+    border-radius: var(--r-pill);
+    padding: 4px 10px;
+    font-size: 11.5px; font-weight: 700;
+    color: rgba(255,255,255,0.75);
+    cursor: pointer; white-space: nowrap;
+    transition: background var(--t);
+    border: 1.5px solid transparent;
+  }
+
+  .stat-p.active-stat { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.25); }
+  .stat-p:active { background: rgba(255,255,255,0.2); }
+
+  .sdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .sdot.all      { background: #fff; }
+  .sdot.pending  { background: var(--pending); }
+  .sdot.review   { background: var(--review); }
+  .sdot.approved { background: var(--approved); }
+  .sdot.stopped  { background: #9ca3af; }
+
+  /* ── SEARCH BAR ── */
+  #searchbar {
+    position: fixed; top: 94px; left: 0; right: 0;
+    background: var(--surface);
+    padding: 10px 12px 9px;
+    z-index: 298;
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+
+  .srch-wrap { position: relative; margin-bottom: 8px; }
+
+  .srch-ico {
+    position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+    font-size: 14px; color: var(--light); pointer-events: none;
+  }
+
+  #srch-inp {
+    width: 100%; height: 40px;
+    border: 1.5px solid var(--border); border-radius: var(--r-sm);
+    padding: 0 34px 0 34px;
+    font-family: inherit; font-size: 13.5px; color: var(--ink);
+    background: var(--bg); outline: none;
+    transition: border-color var(--t), background var(--t);
+  }
+
+  #srch-inp:focus { border-color: var(--blue); background: #fff; }
+  #srch-inp::placeholder { color: var(--light); }
+
+  #srch-clr {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    background: var(--border); border: none; border-radius: 50%;
+    width: 21px; height: 21px; font-size: 11px; color: var(--muted);
+    cursor: pointer; display: none; align-items: center; justify-content: center;
+  }
+
+  #srch-clr.show { display: flex; }
+
+  .filter-strip {
+    display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  }
+
+  .filter-strip::-webkit-scrollbar { display: none; }
+
+  .fbtn {
+    flex-shrink: 0; padding: 5px 13px;
+    border-radius: var(--r-pill);
+    border: 1.5px solid var(--border);
+    background: transparent; font-family: inherit;
+    font-size: 12px; font-weight: 700; color: var(--muted);
+    cursor: pointer; white-space: nowrap;
+    transition: all var(--t);
+  }
+
+  .fbtn.active            { background: var(--ink);     border-color: var(--ink);     color: #fff; }
+  .fbtn[data-f=pending].active  { background: var(--pending);  border-color: var(--pending); }
+  .fbtn[data-f=review].active   { background: var(--review);   border-color: var(--review); }
+  .fbtn[data-f=approved].active { background: var(--approved); border-color: var(--approved); }
+  .fbtn[data-f=stopped].active  { background: var(--stopped);  border-color: var(--stopped); }
+
+  /* ── CONTENT AREA ── */
+  #content {
+    padding-top: 200px; /* adjusted by JS */
+    padding-bottom: 80px;
+    min-height: 100vh;
+  }
+
+  .cards-inner {
+    max-width: 680px; margin: 0 auto;
+    padding: 12px 12px 0;
+  }
+
+  /* ══════════════════════════════════════════════════════
+     ORDER CARD
+  ══════════════════════════════════════════════════════ */
+  .card {
+    background: var(--surface);
+    border-radius: var(--r);
+    margin-bottom: 10px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    transition: box-shadow var(--t), transform var(--t);
+  }
+
+  .card:active { box-shadow: var(--shadow-md); transform: scale(0.996); }
+
+  .card.s-pending  { border-left: 4px solid var(--pending);  }
+  .card.s-review   { border-left: 4px solid var(--review);   }
+  .card.s-approved { border-left: 4px solid var(--approved); }
+  .card.s-stopped  { border-left: 4px solid var(--stopped); opacity: 0.82; }
+
+  /* Card top section */
+  .cbody { padding: 14px 14px 12px; }
+
+  .ctop {
+    display: flex; align-items: flex-start;
+    justify-content: space-between; gap: 8px;
+    margin-bottom: 9px;
+  }
+
+  .ctags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+  .ctag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px; font-weight: 500;
+    padding: 2px 7px; border-radius: 5px;
+    letter-spacing: 0.2px;
+  }
+
+  .ctag-id  { background: #e8eef8; color: var(--ink2); }
+  .ctag-ref { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+  .ctag-bill{ background: #fdf4ff; color: #7e22ce; border: 1px solid #e9d5ff; }
+
+  .stag {
+    flex-shrink: 0; font-size: 10.5px; font-weight: 800;
+    padding: 3px 8px; border-radius: 5px;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+
+  .stag-pending  { background: var(--pending-bg);  color: var(--pending);  border: 1px solid var(--pending-bdr); }
+  .stag-review   { background: var(--review-bg);   color: var(--review);   border: 1px solid var(--review-bdr); }
+  .stag-approved { background: var(--approved-bg); color: var(--approved); border: 1px solid var(--approved-bdr); }
+  .stag-stopped  { background: var(--stopped-bg);  color: var(--stopped);  border: 1px solid var(--stopped-bdr); }
+
+  .cname {
+    font-size: 18px; font-weight: 800; color: var(--ink);
+    line-height: 1.2; margin-bottom: 3px; letter-spacing: -0.4px;
+  }
+
+  .cstation {
+    font-size: 12px; color: var(--muted); font-weight: 500;
+    margin-bottom: 11px;
+  }
+
+  /* Info grid */
+  .igrid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 6px; margin-bottom: 10px;
+  }
+
+  .icell {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); padding: 7px 9px;
+  }
+
+  .ilbl {
+    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--light); margin-bottom: 3px;
+  }
+
+  .ival {
+    font-size: 13px; font-weight: 700; color: var(--ink);
+    word-break: break-word; line-height: 1.3;
+  }
+
+  /* Rate highlight */
+  .rate-box {
+    display: flex; align-items: center; justify-content: space-between;
+    background: linear-gradient(135deg, #e8f0fe 0%, #ede9fe 100%);
+    border-radius: var(--r-sm); padding: 9px 12px; margin-bottom: 10px;
+  }
+
+  .rate-lbl { font-size: 12px; font-weight: 700; color: var(--ink2); }
+  .rate-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 18px; font-weight: 700; color: var(--blue);
+  }
+
+  /* Comment block */
+  .cmt-blk {
+    border-left: 3px solid var(--review-bdr);
+    background: var(--review-bg);
+    border-radius: 0 var(--r-sm) var(--r-sm) 0;
+    padding: 7px 10px; margin-bottom: 8px;
+  }
+
+  .cmt-lbl {
+    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.5px; color: var(--review); margin-bottom: 3px;
+  }
+
+  .cmt-txt { font-size: 12.5px; color: #78350f; font-weight: 500; }
+
+  /* Approval row */
+  .appr-row {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 6px; margin-bottom: 9px;
+  }
+
+  .appr-cell {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); padding: 7px 9px; text-align: center;
+  }
+
+  .appr-lbl {
+    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.5px; color: var(--light); margin-bottom: 4px;
+  }
+
+  .appr-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; font-weight: 700; color: var(--ink);
+  }
+
+  .appr-val.mt { /* multiple tokens */
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-style: italic; font-weight: 400; font-size: 12px; color: var(--light);
+  }
+
+  /* Final approval banner */
+  .fa-banner {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--approved-bg); border: 1px solid var(--approved-bdr);
+    border-radius: var(--r-sm); padding: 8px 11px; margin-bottom: 9px;
+  }
+
+  .fa-lbl { font-size: 11px; font-weight: 700; color: var(--approved); flex: 1; }
+  .fa-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; font-weight: 700; color: var(--approved);
+  }
+
+  /* Office/Prod comments */
+  .op-row {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 6px; margin-bottom: 9px;
+  }
+
+  .op-cell { border-radius: var(--r-sm); padding: 8px 10px; }
+  .op-cell.off { background: #eff6ff; border: 1px solid var(--blue-border); }
+  .op-cell.prd { background: #fdf4ff; border: 1px solid #e9d5ff; }
+
+  .op-lbl {
+    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 3px;
+  }
+
+  .op-cell.off .op-lbl { color: #1d4ed8; }
+  .op-cell.prd .op-lbl { color: #7c3aed; }
+
+  .op-txt { font-size: 12px; font-weight: 500; }
+  .op-cell.off .op-txt { color: #1e40af; }
+  .op-cell.prd .op-txt { color: #6d28d9; }
+
+  /* Expand/edit button */
+  .xbtn {
+    width: 100%; background: none;
+    border: 1.5px dashed var(--border);
+    border-radius: var(--r-sm); padding: 9px;
+    font-family: inherit; font-size: 12.5px; font-weight: 700;
+    color: var(--blue); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    transition: all var(--t); margin-top: 2px;
+  }
+
+  .xbtn:active { background: var(--blue-bg); }
+  .xarrow { font-size: 11px; transition: transform 0.22s ease; display: inline-block; }
+  .xbtn.open .xarrow { transform: rotate(180deg); }
+
+  /* Card footer */
+  .cfoot {
+    padding: 6px 14px;
+    border-top: 1px solid var(--border);
+    background: #fafbfd;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  .cfoot-ts { font-size: 10.5px; color: var(--light); font-weight: 500; }
+  .cfoot-upd { font-size: 10.5px; color: var(--approved); font-weight: 600; }
+
+  /* ══════════════════════════════════════════════════════
+     EDIT SECTION
+  ══════════════════════════════════════════════════════ */
+  .esect {
+    display: none;
+    border-top: 2px solid #e8f0fe;
+    background: #f8faff; padding: 16px 14px;
+  }
+
+  .esect.open { display: block; }
+
+  .ehdr {
+    font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.7px; color: var(--blue);
+    margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .ehdr-line {
+    flex: 1; height: 1px;
+    background: linear-gradient(to right, #bfdbfe, transparent);
+  }
+
+  .fg { margin-bottom: 10px; }
+
+  .fl {
+    display: block; font-size: 10.5px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--muted); margin-bottom: 5px;
+  }
+
+  .fi, .ft {
+    width: 100%; border: 1.5px solid var(--border);
+    border-radius: var(--r-sm); padding: 9px 12px;
+    font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500;
+    color: var(--ink); background: #fff; outline: none;
+    transition: border-color var(--t);
+  }
+
+  .fi:focus, .ft:focus { border-color: var(--blue); }
+
+  .ft {
+    font-family: inherit; font-size: 13.5px; font-weight: 400;
+    resize: vertical; min-height: 66px; line-height: 1.5;
+  }
+
+  .frow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Stop toggle row */
+  .stop-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--pending-bg); border: 1px solid var(--pending-bdr);
+    border-radius: var(--r-sm); padding: 11px 13px; margin-bottom: 10px;
+  }
+
+  .stop-lbl {
+    font-size: 13px; font-weight: 700; color: var(--pending);
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  /* Toggle switch */
+  .tog { position: relative; width: 46px; height: 26px; flex-shrink: 0; }
+  .tog input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+  .tog-track {
+    position: absolute; inset: 0;
+    background: #d1d5db; border-radius: 26px; cursor: pointer;
+    transition: background var(--t);
+  }
+
+  .tog-track::before {
+    content: ''; position: absolute;
+    width: 20px; height: 20px;
+    left: 3px; top: 3px;
+    background: #fff; border-radius: 50%;
+    transition: transform var(--t);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+
+  .tog input:checked + .tog-track { background: var(--pending); }
+  .tog input:checked + .tog-track::before { transform: translateX(20px); }
+
+  /* Save button */
+  .savebtn {
+    width: 100%; background: var(--ink); color: #fff;
+    border: none; border-radius: var(--r-sm);
+    padding: 13px 16px; font-family: inherit;
+    font-size: 14.5px; font-weight: 800;
+    cursor: pointer; margin-top: 14px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    letter-spacing: -0.2px;
+    transition: background var(--t), transform var(--t);
+  }
+
+  .savebtn:active { transform: scale(0.98); background: var(--blue); }
+  .savebtn:disabled { background: var(--light); cursor: not-allowed; transform: none; }
+
+  .btn-ring {
+    width: 16px; height: 16px;
+    border: 2.5px solid rgba(255,255,255,0.3);
+    border-top-color: #fff; border-radius: 50%;
+    animation: spin 0.65s linear infinite;
+    display: none; flex-shrink: 0;
+  }
+
+  .savebtn.loading .btn-ring { display: block; }
+  .savebtn.loading .btxt     { display: none; }
+
+  .save-note {
+    text-align: center; font-size: 10.5px;
+    color: var(--approved); font-weight: 600; margin-top: 6px;
+  }
+
+  /* ══════════════════════════════════════════════════════
+     SETTINGS PANEL (slide-up from bottom)
+  ══════════════════════════════════════════════════════ */
+  #settings-overlay {
+    position: fixed; inset: 0; z-index: 500;
+    background: rgba(13,27,53,0.55);
+    display: none; align-items: flex-end; justify-content: center;
+    backdrop-filter: blur(3px);
+  }
+
+  #settings-overlay.show { display: flex; }
+
+  #settings-panel {
+    background: var(--surface); border-radius: 20px 20px 0 0;
+    padding: 0 0 40px; width: 100%; max-width: 520px;
+    box-shadow: var(--shadow-lg);
+    animation: slideUp 0.28s cubic-bezier(0.34,1.2,0.64,1);
+  }
+
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+
+  .panel-handle {
+    width: 36px; height: 4px; background: var(--border);
+    border-radius: 99px; margin: 12px auto 0;
+  }
+
+  .panel-title {
+    font-size: 16px; font-weight: 800; color: var(--ink);
+    padding: 16px 20px 0; letter-spacing: -0.3px;
+  }
+
+  .panel-section {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    margin-top: 12px;
+  }
+
+  .panel-section-title {
+    font-size: 11px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--light); margin-bottom: 10px;
+  }
+
+  /* Share link box */
+  .share-box {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: var(--r-sm); padding: 10px 12px;
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .share-url-text {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted);
+    flex: 1; overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; line-height: 1.4;
+  }
+
+  .copy-btn {
+    flex-shrink: 0; background: var(--ink); color: #fff;
+    border: none; border-radius: var(--r-sm); padding: 7px 12px;
+    font-family: inherit; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; transition: background var(--t);
+    white-space: nowrap;
+  }
+
+  .copy-btn:active { background: var(--blue); }
+  .copy-btn.copied { background: var(--approved); }
+
+  .share-hint {
+    font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.4;
+  }
+
+  .panel-input {
+    width: 100%; border: 1.5px solid var(--border);
+    border-radius: var(--r-sm); padding: 10px 13px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    color: var(--ink); background: #fff; outline: none;
+    transition: border-color var(--t);
+  }
+
+  .panel-input:focus { border-color: var(--blue); }
+
+  .panel-btn-row { display: flex; gap: 8px; margin-top: 10px; }
+
+  .panel-btn {
+    flex: 1; padding: 11px; border-radius: var(--r-sm);
+    border: none; font-family: inherit; font-size: 13.5px; font-weight: 700;
+    cursor: pointer; transition: all var(--t);
+  }
+
+  .panel-btn.primary { background: var(--ink); color: #fff; }
+  .panel-btn.primary:active { background: var(--blue); }
+  .panel-btn.danger  { background: var(--pending-bg); color: var(--pending); border: 1px solid var(--pending-bdr); }
+  .panel-btn.danger:active { background: #fee2e2; }
+
+  /* ══════════════════════════════════════════════════════
+     TOASTS
+  ══════════════════════════════════════════════════════ */
+  #toasts {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 8000; display: flex; flex-direction: column-reverse;
+    align-items: center; gap: 7px;
+    pointer-events: none;
+    width: calc(100vw - 28px); max-width: 380px;
+  }
+
+  .toast {
+    width: 100%; background: #1e293b; color: #fff;
+    padding: 11px 16px; border-radius: var(--r);
+    font-size: 13.5px; font-weight: 600;
+    box-shadow: var(--shadow-md);
+    display: flex; align-items: center; gap: 9px;
+    animation: tIn 0.28s cubic-bezier(0.34,1.4,0.64,1) forwards;
+  }
+
+  .toast.ok  { background: #064e3b; border-left: 4px solid var(--approved); }
+  .toast.err { background: #450a0a; border-left: 4px solid var(--pending); }
+  .toast.wrn { background: #451a03; border-left: 4px solid var(--review); }
+
+  @keyframes tIn {
+    from { opacity:0; transform:translateY(14px) scale(0.93); }
+    to   { opacity:1; transform:translateY(0) scale(1); }
+  }
+  @keyframes tOut {
+    to { opacity:0; transform:translateY(8px) scale(0.95); }
+  }
+
+  /* ══════════════════════════════════════════════════════
+     EMPTY STATE
+  ══════════════════════════════════════════════════════ */
+  .empty {
+    text-align: center; padding: 70px 20px; color: var(--muted);
+  }
+
+  .empty-ico { font-size: 46px; display: block; margin-bottom: 14px; }
+  .empty h3  { font-size: 17px; font-weight: 800; color: var(--ink); margin-bottom: 5px; letter-spacing: -0.3px; }
+  .empty p   { font-size: 13px; }
+
+  /* ══════════════════════════════════════════════════════
+     RESPONSIVE
+  ══════════════════════════════════════════════════════ */
+  @media (min-width: 540px) { .igrid { grid-template-columns: 1fr 1fr 1fr; } }
+  @media (min-width: 700px) { .igrid { grid-template-columns: repeat(4, 1fr); } }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════
+     SPLASH LOADER
+══════════════════════════════════════════════════════ -->
+<div id="splash">
+  <div class="s-logo">📦</div>
+  <div class="s-ring"></div>
+  <p class="s-msg" id="splash-msg">Initializing…</p>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     MAIN APP
+══════════════════════════════════════════════════════ -->
+<div id="app">
+
+  <!-- Header -->
+  <div id="hdr">
+    <div class="hdr-l">
+      <div class="hdr-icon">📦</div>
+      <div>
+        <div class="hdr-title">Order Approvals</div>
+        <div class="hdr-count" id="hdr-count">Loading…</div>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <button class="hdr-btn share-hdr-btn" onclick="openSettings()" title="Share &amp; Settings">
+        🔗 Share
+      </button>
+      <button class="hdr-btn" id="refresh-btn" onclick="loadData()" title="Refresh">↻</button>
+    </div>
+  </div>
+
+  <!-- Stats strip -->
+  <div id="stats">
+    <div class="stat-p active-stat" data-sf="all" onclick="setFilter('all')">
+      <span class="sdot all"></span><span id="s-all">All (0)</span>
+    </div>
+    <div class="stat-p" data-sf="pending" onclick="setFilter('pending')">
+      <span class="sdot pending"></span><span id="s-pending">Pending (0)</span>
+    </div>
+    <div class="stat-p" data-sf="review" onclick="setFilter('review')">
+      <span class="sdot review"></span><span id="s-review">Review (0)</span>
+    </div>
+    <div class="stat-p" data-sf="approved" onclick="setFilter('approved')">
+      <span class="sdot approved"></span><span id="s-approved">Approved (0)</span>
+    </div>
+    <div class="stat-p" data-sf="stopped" onclick="setFilter('stopped')">
+      <span class="sdot stopped"></span><span id="s-stopped">Stopped (0)</span>
+    </div>
+  </div>
+
+  <!-- Search bar -->
+  <div id="searchbar">
+    <div class="srch-wrap">
+      <span class="srch-ico">🔍</span>
+      <input type="search" id="srch-inp"
+        placeholder="Search by ID, Ref No or Customer Name…"
+        oninput="onSearch(this.value)"
+        autocomplete="off" autocorrect="off" spellcheck="false">
+      <button id="srch-clr" onclick="clearSearch()">✕</button>
+    </div>
+    <div class="filter-strip">
+      <button class="fbtn active" data-f="all"      onclick="setFilter('all')">All</button>
+      <button class="fbtn"        data-f="pending"   onclick="setFilter('pending')">⏳ Pending</button>
+      <button class="fbtn"        data-f="review"    onclick="setFilter('review')">🔄 Review</button>
+      <button class="fbtn"        data-f="approved"  onclick="setFilter('approved')">✅ Approved</button>
+      <button class="fbtn"        data-f="stopped"   onclick="setFilter('stopped')">🚫 Stopped</button>
+    </div>
+  </div>
+
+  <!-- Cards -->
+  <div id="content">
+    <div class="cards-inner" id="cards"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     SETTINGS / SHARE PANEL
+══════════════════════════════════════════════════════ -->
+<div id="settings-overlay" onclick="closeSettingsOuter(event)">
+  <div id="settings-panel">
+    <div class="panel-handle"></div>
+    <div class="panel-title">⚙️ Settings &amp; Share</div>
+
+    <!-- Share link section -->
+    <div class="panel-section">
+      <div class="panel-section-title">🔗 Shareable Link</div>
+      <div class="share-box">
+        <div class="share-url-text" id="share-url-display">—</div>
+        <button class="copy-btn" id="copy-btn" onclick="copyShareUrl()">Copy</button>
+      </div>
+      <p class="share-hint">
+        Share this link with your team. The Google Sheet is baked in — anyone who opens it sees live data and can update records immediately. No login required.
+      </p>
+    </div>
+
+
+  </div>
+</div>
+
+<!-- Toasts -->
+<div id="toasts"></div>
+
+<!-- ══════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════ -->
+<script>
+/* ══════════════════════════════════════════════════════
+   ⚙️  CONFIGURATION — PASTE YOUR GAS URL ON THE LINE BELOW
+   ══════════════════════════════════════════════════════
+   Steps:
+     1. In Google Sheet → Extensions → Apps Script → paste Code.gs
+     2. Deploy → New Deployment → Web App
+        Execute as: Me  |  Access: Anyone, even anonymous
+     3. Copy the /exec URL and paste it below (replace the placeholder)
+     4. Save this file and upload to GitHub Pages
+   ══════════════════════════════════════════════════════ */
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbxO636U0L5HTJW-v82FI7O7ekiyD-J9hWArXZIxGg4YJ1AMeAiJdCKlq1tnMc_q3jwCOQ/exec';
+/* ══════════════════════════════════════════════════════ */
+
+/* ──────────────────────────────────────────────────────
+   STATE
+────────────────────────────────────────────────────── */
+var A = {
+  gasUrl:   GAS_URL,
+  records:  [],
+  filtered: [],
+  filter:   'all',
+  query:    '',
+  loading:  false
+};
+
+/* ──────────────────────────────────────────────────────
+   BOOT
+────────────────────────────────────────────────────── */
+(function init() {
+  if (!GAS_URL || GAS_URL === 'PASTE_YOUR_APPS_SCRIPT_URL_HERE') {
+    hideSplash();
+    // Show a friendly error instead of blank screen
+    document.body.innerHTML =
+      '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;' +
+      'background:#0d1b35;padding:24px;">' +
+      '<div style="background:#fff;border-radius:16px;padding:32px 24px;max-width:400px;' +
+      'width:100%;text-align:center;font-family:sans-serif;">' +
+      '<div style="font-size:40px;margin-bottom:12px;">⚙️</div>' +
+      '<h2 style="font-size:20px;font-weight:800;color:#0d1b35;margin-bottom:10px;">' +
+        'GAS URL not set</h2>' +
+      '<p style="color:#64748b;font-size:14px;line-height:1.6;margin-bottom:18px;">' +
+        'Open <strong>index.html</strong> in a text editor, find the line:<br><br>' +
+        '<code style="background:#f1f5f9;padding:4px 8px;border-radius:6px;font-size:12px;">' +
+        "var GAS_URL = 'PASTE_YOUR_APPS_SCRIPT_URL_HERE';</code><br><br>" +
+        'Replace the placeholder with your Apps Script <code>/exec</code> URL, ' +
+        'save the file, and upload to GitHub.</p>' +
+      '<a href="https://github.com" target="_blank" style="display:inline-block;' +
+      'background:#0d1b35;color:#fff;padding:11px 24px;border-radius:8px;' +
+      'font-weight:700;text-decoration:none;font-size:14px;">Open GitHub →</a>' +
+      '</div></div>';
+    return;
+  }
+
+  setSplash('Connecting to Google Sheet…');
+  hideSplash();
+  showApp();
+  loadData();
+})();
+
+
+/* ──────────────────────────────────────────────────────
+   SHOW APP
+────────────────────────────────────────────────────── */
+function showApp() {
+  ge('app').classList.add('show');
+  adjustLayout();
+  window.addEventListener('resize', adjustLayout);
+  updateShareDisplay();
+}
+
+/* ──────────────────────────────────────────────────────
+   LOAD DATA FROM GAS API
+────────────────────────────────────────────────────── */
+function loadData() {
+  if (A.loading) return;
+  A.loading = true;
+
+  var rbtn = ge('refresh-btn');
+  rbtn.classList.add('spinning');
+
+  apiCall(A.gasUrl, { action: 'getAll' })
+    .then(function(res) {
+      A.loading = false;
+      rbtn.classList.remove('spinning');
+
+      if (!res.success) {
+        toast('Error: ' + (res.error || 'Unknown error'), 'err');
+        renderEmpty('Load failed', res.error || 'Check your connection');
+        return;
+      }
+
+      A.records = res.data || [];
+      updateStats();
+      runFS();
+
+      ge('hdr-count').textContent =
+        res.total + ' records · ' + new Date().toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'});
+
+      toast('Loaded ' + res.total + ' records', 'ok');
+    })
+    .catch(function(err) {
+      A.loading = false;
+      rbtn.classList.remove('spinning');
+      toast('Network error: ' + err.message, 'err');
+    });
+}
+
+/* ──────────────────────────────────────────────────────
+   API CALL (all via GET to avoid CORS preflight)
+────────────────────────────────────────────────────── */
+function apiCall(baseUrl, params) {
+  var qs = new URLSearchParams(params).toString();
+  var url = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + qs;
+  return fetch(url, { method: 'GET', cache: 'no-store' })
+    .then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+}
+
+/* ──────────────────────────────────────────────────────
+   FILTER + SEARCH
+────────────────────────────────────────────────────── */
+function setFilter(f) {
+  A.filter = f;
+
+  document.querySelectorAll('.fbtn').forEach(function(b) {
+    b.classList.toggle('active', b.dataset.f === f);
+  });
+
+  document.querySelectorAll('.stat-p').forEach(function(p) {
+    p.classList.toggle('active-stat', p.dataset.sf === f);
+  });
+
+  runFS();
+}
+
+function onSearch(v) {
+  A.query = v.trim().toLowerCase();
+  var clr = ge('srch-clr');
+  if (A.query) clr.classList.add('show');
+  else         clr.classList.remove('show');
+  runFS();
+}
+
+function clearSearch() {
+  ge('srch-inp').value = '';
+  onSearch('');
+}
+
+function runFS() {
+  var list = A.records;
+
+  if (A.filter !== 'all') {
+    list = list.filter(function(r) { return r.status === A.filter; });
+  }
+
+  if (A.query) {
+    var q = A.query;
+    list = list.filter(function(r) {
+      return r.uid.toLowerCase().indexOf(q)   !== -1 ||
+             r.ref.toLowerCase().indexOf(q)   !== -1 ||
+             r.cust.toLowerCase().indexOf(q)  !== -1;
+    });
+  }
+
+  A.filtered = list;
+  renderCards(list);
+}
+
+/* ──────────────────────────────────────────────────────
+   STATS
+────────────────────────────────────────────────────── */
+function updateStats() {
+  var c = { pending:0, review:0, approved:0, stopped:0 };
+  A.records.forEach(function(r) { if (c[r.status] !== undefined) c[r.status]++; });
+  ge('s-all').textContent      = 'All ('      + A.records.length + ')';
+  ge('s-pending').textContent  = 'Pending ('  + c.pending  + ')';
+  ge('s-review').textContent   = 'Review ('   + c.review   + ')';
+  ge('s-approved').textContent = 'Approved (' + c.approved + ')';
+  ge('s-stopped').textContent  = 'Stopped ('  + c.stopped  + ')';
+}
+
+/* ──────────────────────────────────────────────────────
+   RENDER CARDS
+────────────────────────────────────────────────────── */
+function renderCards(list) {
+  var c = ge('cards');
+  if (!list || !list.length) {
+    renderEmpty('No records found', 'Try a different search or filter');
+    return;
+  }
+  c.innerHTML = list.map(buildCard).join('');
+}
+
+function renderEmpty(h3, p) {
+  ge('cards').innerHTML =
+    '<div class="empty">' +
+      '<span class="empty-ico">📭</span>' +
+      '<h3>' + h(h3) + '</h3>' +
+      '<p>' + h(p) + '</p>' +
+    '</div>';
+}
+
+/* ── Build a single card ── */
+function buildCard(r) {
+  var ri  = r.ri;
+  var out = '';
+
+  out += '<div class="card s-' + r.status + '" id="card-' + ri + '">';
+  out += '<div class="cbody">';
+
+  // Top: chips + status tag
+  out += '<div class="ctop"><div class="ctags">';
+  if (r.uid) out += '<span class="ctag ctag-id">ID: '   + h(r.uid)  + '</span>';
+  if (r.ref) out += '<span class="ctag ctag-ref">REF: ' + h(r.ref)  + '</span>';
+  if (r.bill)out += '<span class="ctag ctag-bill">BILL: '+ h(r.bill) + '</span>';
+  out += '</div>' + sTag(r.status) + '</div>';
+
+  // Customer name + station
+  out += '<div class="cname">' + h(r.cust || '—') + '</div>';
+  if (r.station) out += '<div class="cstation">📍 ' + h(r.station) + '</div>';
+
+  // Info grid
+  out += '<div class="igrid">';
+  out += iCell('Product',  r.product);
+  out += iCell('Qty',      r.qty);
+  out += iCell('Packaging',r.pack);
+  out += iCell('Dispatch', r.dispatch);
+  out += iCell('Filled By',r.by);
+  out += '</div>';
+
+  // Sales rate
+  if (r.sRate) {
+    out += '<div class="rate-box">';
+    out += '<div class="rate-lbl">💰 Sales Person Rate</div>';
+    out += '<div class="rate-val">' + h(r.sRate) + '</div>';
+    out += '</div>';
+  }
+
+  // Comments
+  if (r.cmt1)   out += cmtBlk('Sales Comment', r.cmt1);
+  if (r.report) out += cmtBlk('Report Required', r.report);
+
+  // Approval rates
+  out += '<div class="appr-row">';
+  out += apprCell('Ashish Rate', r.rateA);
+  out += apprCell('Gaurav Rate', r.rateG);
+  out += '</div>';
+
+  // Final approval banner
+  if (r.approval) {
+    out += '<div class="fa-banner">';
+    out += '<span class="fa-lbl">✅ Final Approval by Sir</span>';
+    out += '<span class="fa-val">' + h(r.approval) + '</span>';
+    out += '</div>';
+  }
+
+  // Office / Production comments
+  if (r.offCmt || r.prdCmt) {
+    out += '<div class="op-row">';
+    out += '<div class="op-cell off">';
+    out += '<div class="op-lbl">💼 Office</div>';
+    out += '<div class="op-txt">' + (r.offCmt ? h(r.offCmt) : '<em style="opacity:.4">—</em>') + '</div>';
+    out += '</div>';
+    out += '<div class="op-cell prd">';
+    out += '<div class="op-lbl">🏭 Production</div>';
+    out += '<div class="op-txt">' + (r.prdCmt ? h(r.prdCmt) : '<em style="opacity:.4">—</em>') + '</div>';
+    out += '</div>';
+    out += '</div>';
+  }
+
+  // Edit expand button
+  out += '<button class="xbtn" id="xb-' + ri + '" onclick="toggleEdit(' + ri + ')">' +
+    '✏️ Edit &amp; Update Record' +
+    '<span class="xarrow">▼</span>' +
+    '</button>';
+
+  out += '</div>'; // .cbody
+
+  // Footer
+  out += '<div class="cfoot">';
+  out += '<span class="cfoot-ts">'  + (r.ts      ? '📅 ' + h(r.ts)      : '') + '</span>';
+  out += '<span class="cfoot-upd" id="fupd-' + ri + '">' + (r.updated ? '🔄 ' + h(r.updated) : '') + '</span>';
+  out += '</div>';
+
+  // Edit section
+  out += buildEdit(r);
+
+  out += '</div>'; // .card
+  return out;
+}
+
+function buildEdit(r) {
+  var ri = r.ri;
+  var out = '<div class="esect" id="es-' + ri + '">';
+  out += '<div class="ehdr">✏️ Update Record — Row ' + ri + '<div class="ehdr-line"></div></div>';
+
+  // Rate fields
+  out += '<div class="frow2">';
+  out += fg('Rate by Ashish Mukherjee',
+    '<input class="fi" type="text" id="f-rateA-' + ri + '" value="' + h(r.rateA) + '" placeholder="e.g. 1250">');
+  out += fg('Rate by Gaurav Ji',
+    '<input class="fi" type="text" id="f-rateG-' + ri + '" value="' + h(r.rateG) + '" placeholder="e.g. 1200">');
+  out += '</div>';
+
+  out += fg('✅ Final Approval by Sir',
+    '<input class="fi" type="text" id="f-approval-' + ri + '" value="' + h(r.approval) + '" placeholder="Name or approval note…">');
+
+  out += fg('💼 Comment for Office',
+    '<textarea class="ft" id="f-offCmt-' + ri + '" placeholder="Office instructions…">' + h(r.offCmt) + '</textarea>');
+
+  out += fg('🏭 Comment for Production',
+    '<textarea class="ft" id="f-prdCmt-' + ri + '" placeholder="Production instructions…">' + h(r.prdCmt) + '</textarea>');
+
+  // Stop toggle
+  out += '<div class="stop-row">';
+  out += '<div class="stop-lbl">🚫 Mark Order as STOP</div>';
+  out += '<label class="tog"><input type="checkbox" id="f-stop-' + ri + '"' + (r.stop ? ' checked' : '') + '>';
+  out += '<span class="tog-track"></span></label>';
+  out += '</div>';
+
+  // Save button
+  out += '<button class="savebtn" id="sb-' + ri + '" onclick="doUpdate(' + ri + ')">';
+  out += '<div class="btn-ring"></div><span class="btxt">💾 Save to Google Sheet</span></button>';
+  out += '<div class="save-note" id="sn-' + ri + '">' +
+    (r.updated ? 'Last saved: ' + h(r.updated) : 'Not yet saved via app') + '</div>';
+
+  out += '</div>';
+  return out;
+}
+
+/* ──────────────────────────────────────────────────────
+   TOGGLE EDIT SECTION
+────────────────────────────────────────────────────── */
+function toggleEdit(ri) {
+  var es  = ge('es-' + ri);
+  var xb  = ge('xb-' + ri);
+  var open = es.classList.contains('open');
+
+  if (open) {
+    es.classList.remove('open');
+    xb.classList.remove('open');
+  } else {
+    es.classList.add('open');
+    xb.classList.add('open');
+    setTimeout(function() {
+      es.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+  }
+}
+
+/* ──────────────────────────────────────────────────────
+   SUBMIT UPDATE
+────────────────────────────────────────────────────── */
+function doUpdate(ri) {
+  var btn = ge('sb-' + ri);
+
+  // Collect form values
+  var params = {
+    action:    'update',
+    row:       ri,
+    rateA:     gv('f-rateA-'    + ri),
+    rateG:     gv('f-rateG-'    + ri),
+    approval:  gv('f-approval-' + ri),
+    offCmt:    gv('f-offCmt-'   + ri),
+    prdCmt:    gv('f-prdCmt-'   + ri),
+    stop:      ge('f-stop-' + ri).checked ? 'STOP' : ''
+  };
+
+  // Loading state
+  btn.disabled = true;
+  btn.classList.add('loading');
+
+  apiCall(A.gasUrl, params)
+    .then(function(res) {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+
+      if (res.success) {
+        toast('✅ Saved to Google Sheet!', 'ok');
+
+        // Update footer + note
+        ge('sn-' + ri).textContent   = 'Last saved: ' + res.ts;
+        ge('fupd-' + ri).textContent = '🔄 ' + res.ts;
+
+        // Sync local state & re-render
+        var rec = A.records.find(function(r) { return r.ri === ri; });
+        if (rec) {
+          rec.rateA    = params.rateA;
+          rec.rateG    = params.rateG;
+          rec.approval = params.approval;
+          rec.offCmt   = params.offCmt;
+          rec.prdCmt   = params.prdCmt;
+          rec.stop     = params.stop;
+          rec.updated  = res.ts;
+          rec.status   = localStatus(rec);
+        }
+
+        updateStats();
+        runFS(); // re-render with updated card colours
+
+      } else {
+        toast('❌ ' + (res.error || 'Update failed'), 'err');
+      }
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      toast('❌ Network error: ' + err.message, 'err');
+    });
+}
+
+/* ──────────────────────────────────────────────────────
+   SETTINGS PANEL
+────────────────────────────────────────────────────── */
+function openSettings() {
+  updateShareDisplay();
+  ge('settings-overlay').classList.add('show');
+}
+
+function closeSettings() {
+  ge('settings-overlay').classList.remove('show');
+}
+
+function closeSettingsOuter(e) {
+  if (e.target === ge('settings-overlay')) closeSettings();
+}
+
+function updateShareDisplay() {
+  var shareUrl = location.origin + location.pathname;
+  ge('share-url-display').textContent = shareUrl;
+}
+
+function copyShareUrl() {
+  var shareUrl = location.origin + location.pathname;
+  var btn = ge('copy-btn');
+
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(shareUrl).then(function() {
+      btn.textContent = '✅ Copied!';
+      btn.classList.add('copied');
+      setTimeout(function() {
+        btn.textContent = 'Copy';
+        btn.classList.remove('copied');
+      }, 2200);
+    });
+  } else {
+    // Fallback for older mobile browsers
+    var ta = document.createElement('textarea');
+    ta.value = shareUrl;
+    ta.style.cssText = 'position:fixed;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    btn.textContent = '✅ Copied!';
+    btn.classList.add('copied');
+    setTimeout(function() {
+      btn.textContent = 'Copy';
+      btn.classList.remove('copied');
+    }, 2200);
+  }
+
+  toast('Share link copied! 🎉', 'ok');
+}
+
+
+
+/* ──────────────────────────────────────────────────────
+   TOAST
+────────────────────────────────────────────────────── */
+function toast(msg, type) {
+  type = type || 'ok';
+  var icons = { ok:'✅', err:'❌', wrn:'⚠️' };
+  var el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerHTML = '<span>' + (icons[type]||'ℹ️') + '</span><span>' + h(msg) + '</span>';
+  ge('toasts').appendChild(el);
+
+  setTimeout(function() {
+    el.style.animation = 'tOut 0.28s ease forwards';
+    setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
+  }, 3500);
+}
+
+/* ──────────────────────────────────────────────────────
+   LAYOUT ADJUSTMENT (sticky bars)
+────────────────────────────────────────────────────── */
+function adjustLayout() {
+  var hdr    = ge('hdr').offsetHeight;
+  var stats  = ge('stats').offsetHeight;
+  var sbar   = ge('searchbar').offsetHeight;
+  var total  = hdr + stats + sbar + 10;
+  ge('content').style.paddingTop  = total + 'px';
+  ge('searchbar').style.top       = (hdr + stats) + 'px';
+}
+
+/* ──────────────────────────────────────────────────────
+   SPLASH HELPERS
+────────────────────────────────────────────────────── */
+function setSplash(msg) { ge('splash-msg').textContent = msg; }
+function hideSplash() {
+  var sp = ge('splash');
+  sp.classList.add('gone');
+  setTimeout(function() { sp.style.display = 'none'; }, 440);
+}
+
+
+/* ──────────────────────────────────────────────────────
+   CLIENT STATUS (mirrors GAS logic)
+────────────────────────────────────────────────────── */
+function localStatus(r) {
+  if (r.stop)     return 'stopped';
+  if (r.approval) return 'approved';
+  if (r.rateA || r.rateG) return 'review';
+  return 'pending';
+}
+
+/* ──────────────────────────────────────────────────────
+   HTML BUILDER HELPERS
+────────────────────────────────────────────────────── */
+function sTag(s) {
+  var lbl = { pending:'⏳ Pending', review:'🔄 In Review', approved:'✅ Approved', stopped:'🚫 Stopped' };
+  return '<span class="stag stag-' + s + '">' + (lbl[s] || s) + '</span>';
+}
+
+function iCell(label, val) {
+  if (!val) return '';
+  return '<div class="icell"><div class="ilbl">' + h(label) + '</div><div class="ival">' + h(val) + '</div></div>';
+}
+
+function cmtBlk(label, txt) {
+  if (!txt) return '';
+  return '<div class="cmt-blk"><div class="cmt-lbl">' + h(label) + '</div><div class="cmt-txt">' + h(txt) + '</div></div>';
+}
+
+function apprCell(label, val) {
+  return '<div class="appr-cell"><div class="appr-lbl">' + h(label) + '</div>' +
+    '<div class="appr-val' + (val ? '' : ' mt') + '">' + (val ? h(val) : 'Not set') + '</div></div>';
+}
+
+function fg(label, inputHtml) {
+  return '<div class="fg"><label class="fl">' + h(label) + '</label>' + inputHtml + '</div>';
+}
+
+/* ──────────────────────────────────────────────────────
+   UTILITIES
+────────────────────────────────────────────────────── */
+function ge(id) { return document.getElementById(id); }
+
+// HTML escape (prevents XSS)
+function h(s) {
+  if (s === null || s === undefined) return '';
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// Get input value by id
+function gv(id) { var e = ge(id); return e ? e.value.trim() : ''; }
+</script>
+</body>
+</html>
