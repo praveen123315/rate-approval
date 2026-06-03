@@ -1,950 +1,1178 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0d1b35">
-  <title>Order Approvals</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-
-  <style>
-  /* ══════════════════════════════════════════════════════
-     CSS VARIABLES & RESET
-  ══════════════════════════════════════════════════════ */
-  *, *::before, *::after {
-    box-sizing: border-box; margin: 0; padding: 0;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  :root {
-    --ink:         #0d1b35;
-    --ink2:        #1e3a5f;
-    --surface:     #ffffff;
-    --bg:          #eef2f7;
-    --border:      #dde3ec;
-    --muted:       #64748b;
-    --light:       #94a3b8;
-    --gold:        #f59e0b;
-    --gold-d:      #d97706;
-    --blue:        #2563eb;
-    --blue-bg:     #eff6ff;
-    --blue-border: #bfdbfe;
-
-    --pending:       #dc2626;
-    --pending-bg:    #fef2f2;
-    --pending-bdr:   #fecaca;
-    --review:        #d97706;
-    --review-bg:     #fffbeb;
-    --review-bdr:    #fcd34d;
-    --approved:      #16a34a;
-    --approved-bg:   #f0fdf4;
-    --approved-bdr:  #86efac;
-    --stopped:       #6b7280;
-    --stopped-bg:    #f9fafb;
-    --stopped-bdr:   #e5e7eb;
-
-    --r:      12px;
-    --r-sm:   8px;
-    --r-pill: 999px;
-    --shadow: 0 1px 3px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.04);
-    --shadow-md: 0 4px 20px rgba(0,0,0,0.1);
-    --shadow-lg: 0 12px 40px rgba(0,0,0,0.15);
-    --t:      0.18s ease;
-  }
-
-  html, body {
-    height: 100%;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    font-size: 14px;
-    line-height: 1.55;
-    overscroll-behavior: none;
-  }
-
-  /* ══════════════════════════════════════════════════════
-     FULL-SCREEN SPINNER (initial load)
-  ══════════════════════════════════════════════════════ */
-  #splash {
-    position: fixed; inset: 0;
-    background: var(--ink);
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    gap: 18px; z-index: 9999;
-    transition: opacity 0.4s ease;
-  }
-
-  #splash.gone { opacity: 0; pointer-events: none; }
-  #splash .s-logo { font-size: 44px; animation: bob 1.8s ease-in-out infinite; }
-  @keyframes bob { 0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)} }
-
-  #splash .s-ring {
-    width: 38px; height: 38px;
-    border: 3px solid rgba(255,255,255,0.15);
-    border-top-color: var(--gold);
-    border-radius: 50%;
-    animation: spin 0.75s linear infinite;
-  }
-
-  #splash .s-msg {
-    color: rgba(255,255,255,0.55);
-    font-size: 13px; font-weight: 500;
-  }
-
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  /* ══════════════════════════════════════════════════════
-     MAIN APP SHELL
-  ══════════════════════════════════════════════════════ */
-  #app { display: none; min-height: 100vh; }
-  #app.show { display: block; }
-
-  /* ── HEADER ── */
-  #hdr {
-    position: fixed; top: 0; left: 0; right: 0;
-    background: var(--ink);
-    height: 56px;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 0 14px;
-    z-index: 300;
-    box-shadow: 0 2px 12px rgba(13,27,53,0.4);
-  }
-
-  .hdr-l { display: flex; align-items: center; gap: 9px; }
-
-  .hdr-icon {
-    width: 32px; height: 32px; border-radius: 9px;
-    background: rgba(255,255,255,0.1);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 16px; flex-shrink: 0;
-  }
-
-  .hdr-title {
-    font-size: 15px; font-weight: 800; color: #fff;
-    letter-spacing: -0.4px; line-height: 1.1;
-  }
-
-  .hdr-count {
-    font-size: 10px; color: rgba(255,255,255,0.5);
-    font-weight: 500;
-  }
-
-  .hdr-r { display: flex; align-items: center; gap: 6px; }
-
-  .hdr-btn {
-    width: 34px; height: 34px; border-radius: 50%;
-    background: rgba(255,255,255,0.1);
-    border: none; cursor: pointer; color: #fff;
-    font-size: 16px;
-    display: flex; align-items: center; justify-content: center;
-    transition: background var(--t);
-  }
-
-  .hdr-btn:active { background: rgba(255,255,255,0.22); }
-  .hdr-btn.spinning svg, .hdr-btn.spinning { animation: spin 0.65s linear infinite; }
-
-  .share-hdr-btn {
-    background: rgba(245,158,11,0.2);
-    border: 1px solid rgba(245,158,11,0.35);
-    color: var(--gold);
-    font-size: 13px; font-weight: 700;
-    padding: 0 11px; width: auto; border-radius: 20px;
-    gap: 5px;
-  }
-
-  .share-hdr-btn:active { background: rgba(245,158,11,0.35); }
-
-  /* ── STATS STRIP ── */
-  #stats {
-    position: fixed; top: 56px; left: 0; right: 0;
-    background: var(--ink2);
-    height: 38px;
-    display: flex; align-items: center; gap: 5px;
-    padding: 0 12px;
-    overflow-x: auto; scrollbar-width: none;
-    z-index: 299;
-  }
-
-  #stats::-webkit-scrollbar { display: none; }
-
-  .stat-p {
-    flex-shrink: 0;
-    display: flex; align-items: center; gap: 5px;
-    background: rgba(255,255,255,0.08);
-    border-radius: var(--r-pill);
-    padding: 4px 10px;
-    font-size: 11.5px; font-weight: 700;
-    color: rgba(255,255,255,0.75);
-    cursor: pointer; white-space: nowrap;
-    transition: background var(--t);
-    border: 1.5px solid transparent;
-  }
-
-  .stat-p.active-stat { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.25); }
-  .stat-p:active { background: rgba(255,255,255,0.2); }
-
-  .sdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-  .sdot.all      { background: #fff; }
-  .sdot.pending  { background: var(--pending); }
-  .sdot.review   { background: var(--review); }
-  .sdot.approved { background: var(--approved); }
-  .sdot.stopped  { background: #9ca3af; }
-
-  /* ── SEARCH BAR ── */
-  #searchbar {
-    position: fixed; top: 94px; left: 0; right: 0;
-    background: var(--surface);
-    padding: 10px 12px 9px;
-    z-index: 298;
-    border-bottom: 1px solid var(--border);
-    box-shadow: var(--shadow);
-  }
-
-  .srch-wrap { position: relative; margin-bottom: 8px; }
-
-  .srch-ico {
-    position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
-    font-size: 14px; color: var(--light); pointer-events: none;
-  }
-
-  #srch-inp {
-    width: 100%; height: 40px;
-    border: 1.5px solid var(--border); border-radius: var(--r-sm);
-    padding: 0 34px 0 34px;
-    font-family: inherit; font-size: 13.5px; color: var(--ink);
-    background: var(--bg); outline: none;
-    transition: border-color var(--t), background var(--t);
-  }
-
-  #srch-inp:focus { border-color: var(--blue); background: #fff; }
-  #srch-inp::placeholder { color: var(--light); }
-
-  #srch-clr {
-    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-    background: var(--border); border: none; border-radius: 50%;
-    width: 21px; height: 21px; font-size: 11px; color: var(--muted);
-    cursor: pointer; display: none; align-items: center; justify-content: center;
-  }
-
-  #srch-clr.show { display: flex; }
-
-  .filter-strip {
-    display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
-  }
-
-  .filter-strip::-webkit-scrollbar { display: none; }
-
-  .fbtn {
-    flex-shrink: 0; padding: 5px 13px;
-    border-radius: var(--r-pill);
-    border: 1.5px solid var(--border);
-    background: transparent; font-family: inherit;
-    font-size: 12px; font-weight: 700; color: var(--muted);
-    cursor: pointer; white-space: nowrap;
-    transition: all var(--t);
-  }
-
-  .fbtn.active            { background: var(--ink);     border-color: var(--ink);     color: #fff; }
-  .fbtn[data-f=pending].active  { background: var(--pending);  border-color: var(--pending); }
-  .fbtn[data-f=review].active   { background: var(--review);   border-color: var(--review); }
-  .fbtn[data-f=approved].active { background: var(--approved); border-color: var(--approved); }
-  .fbtn[data-f=stopped].active  { background: var(--stopped);  border-color: var(--stopped); }
-
-  /* ── CONTENT AREA ── */
-  #content {
-    padding-top: 200px; /* adjusted by JS */
-    padding-bottom: 80px;
-    min-height: 100vh;
-  }
-
-  .cards-inner {
-    max-width: 680px; margin: 0 auto;
-    padding: 12px 12px 0;
-  }
-
-  /* ══════════════════════════════════════════════════════
-     ORDER CARD
-  ══════════════════════════════════════════════════════ */
-  .card {
-    background: var(--surface);
-    border-radius: var(--r);
-    margin-bottom: 10px;
-    box-shadow: var(--shadow);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    transition: box-shadow var(--t), transform var(--t);
-  }
-
-  .card:active { box-shadow: var(--shadow-md); transform: scale(0.996); }
-
-  .card.s-pending  { border-left: 4px solid var(--pending);  }
-  .card.s-review   { border-left: 4px solid var(--review);   }
-  .card.s-approved { border-left: 4px solid var(--approved); }
-  .card.s-stopped  { border-left: 4px solid var(--stopped); opacity: 0.82; }
-
-  /* Card top section */
-  .cbody { padding: 14px 14px 12px; }
-
-  .ctop {
-    display: flex; align-items: flex-start;
-    justify-content: space-between; gap: 8px;
-    margin-bottom: 9px;
-  }
-
-  .ctags { display: flex; flex-wrap: wrap; gap: 4px; }
-
-  .ctag {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px; font-weight: 500;
-    padding: 2px 7px; border-radius: 5px;
-    letter-spacing: 0.2px;
-  }
-
-  .ctag-id  { background: #e8eef8; color: var(--ink2); }
-  .ctag-ref { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
-  .ctag-bill{ background: #fdf4ff; color: #7e22ce; border: 1px solid #e9d5ff; }
-
-  .stag {
-    flex-shrink: 0; font-size: 10.5px; font-weight: 800;
-    padding: 3px 8px; border-radius: 5px;
-    text-transform: uppercase; letter-spacing: 0.5px;
-  }
-
-  .stag-pending  { background: var(--pending-bg);  color: var(--pending);  border: 1px solid var(--pending-bdr); }
-  .stag-review   { background: var(--review-bg);   color: var(--review);   border: 1px solid var(--review-bdr); }
-  .stag-approved { background: var(--approved-bg); color: var(--approved); border: 1px solid var(--approved-bdr); }
-  .stag-stopped  { background: var(--stopped-bg);  color: var(--stopped);  border: 1px solid var(--stopped-bdr); }
-
-  .cname {
-    font-size: 18px; font-weight: 800; color: var(--ink);
-    line-height: 1.2; margin-bottom: 3px; letter-spacing: -0.4px;
-  }
-
-  .cstation {
-    font-size: 12px; color: var(--muted); font-weight: 500;
-    margin-bottom: 11px;
-  }
-
-  /* Info grid */
-  .igrid {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 6px; margin-bottom: 10px;
-  }
-
-  .icell {
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: var(--r-sm); padding: 7px 9px;
-  }
-
-  .ilbl {
-    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.6px; color: var(--light); margin-bottom: 3px;
-  }
-
-  .ival {
-    font-size: 13px; font-weight: 700; color: var(--ink);
-    word-break: break-word; line-height: 1.3;
-  }
-
-  /* Rate highlight */
-  .rate-box {
-    display: flex; align-items: center; justify-content: space-between;
-    background: linear-gradient(135deg, #e8f0fe 0%, #ede9fe 100%);
-    border-radius: var(--r-sm); padding: 9px 12px; margin-bottom: 10px;
-  }
-
-  .rate-lbl { font-size: 12px; font-weight: 700; color: var(--ink2); }
-  .rate-val {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 18px; font-weight: 700; color: var(--blue);
-  }
-
-  /* Comment block */
-  .cmt-blk {
-    border-left: 3px solid var(--review-bdr);
-    background: var(--review-bg);
-    border-radius: 0 var(--r-sm) var(--r-sm) 0;
-    padding: 7px 10px; margin-bottom: 8px;
-  }
-
-  .cmt-lbl {
-    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.5px; color: var(--review); margin-bottom: 3px;
-  }
-
-  .cmt-txt { font-size: 12.5px; color: #78350f; font-weight: 500; }
-
-  /* Approval row */
-  .appr-row {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 6px; margin-bottom: 9px;
-  }
-
-  .appr-cell {
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: var(--r-sm); padding: 7px 9px; text-align: center;
-  }
-
-  .appr-lbl {
-    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.5px; color: var(--light); margin-bottom: 4px;
-  }
-
-  .appr-val {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 13px; font-weight: 700; color: var(--ink);
-  }
-
-  .appr-val.mt { /* multiple tokens */
-    font-family: 'Plus Jakarta Sans', sans-serif;
-    font-style: italic; font-weight: 400; font-size: 12px; color: var(--light);
-  }
-
-  /* Final approval banner */
-  .fa-banner {
-    display: flex; align-items: center; gap: 8px;
-    background: var(--approved-bg); border: 1px solid var(--approved-bdr);
-    border-radius: var(--r-sm); padding: 8px 11px; margin-bottom: 9px;
-  }
-
-  .fa-lbl { font-size: 11px; font-weight: 700; color: var(--approved); flex: 1; }
-  .fa-val {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 13px; font-weight: 700; color: var(--approved);
-  }
-
-  /* Office/Prod comments */
-  .op-row {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 6px; margin-bottom: 9px;
-  }
-
-  .op-cell { border-radius: var(--r-sm); padding: 8px 10px; }
-  .op-cell.off { background: #eff6ff; border: 1px solid var(--blue-border); }
-  .op-cell.prd { background: #fdf4ff; border: 1px solid #e9d5ff; }
-
-  .op-lbl {
-    font-size: 9.5px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.5px; margin-bottom: 3px;
-  }
-
-  .op-cell.off .op-lbl { color: #1d4ed8; }
-  .op-cell.prd .op-lbl { color: #7c3aed; }
-
-  .op-txt { font-size: 12px; font-weight: 500; }
-  .op-cell.off .op-txt { color: #1e40af; }
-  .op-cell.prd .op-txt { color: #6d28d9; }
-
-  /* Expand/edit button */
-  .xbtn {
-    width: 100%; background: none;
-    border: 1.5px dashed var(--border);
-    border-radius: var(--r-sm); padding: 9px;
-    font-family: inherit; font-size: 12.5px; font-weight: 700;
-    color: var(--blue); cursor: pointer;
-    display: flex; align-items: center; justify-content: center; gap: 7px;
-    transition: all var(--t); margin-top: 2px;
-  }
-
-  .xbtn:active { background: var(--blue-bg); }
-  .xarrow { font-size: 11px; transition: transform 0.22s ease; display: inline-block; }
-  .xbtn.open .xarrow { transform: rotate(180deg); }
-
-  /* Card footer */
-  .cfoot {
-    padding: 6px 14px;
-    border-top: 1px solid var(--border);
-    background: #fafbfd;
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  }
-
-  .cfoot-ts { font-size: 10.5px; color: var(--light); font-weight: 500; }
-  .cfoot-upd { font-size: 10.5px; color: var(--approved); font-weight: 600; }
-
-  /* ══════════════════════════════════════════════════════
-     EDIT SECTION
-  ══════════════════════════════════════════════════════ */
-  .esect {
-    display: none;
-    border-top: 2px solid #e8f0fe;
-    background: #f8faff; padding: 16px 14px;
-  }
-
-  .esect.open { display: block; }
-
-  .ehdr {
-    font-size: 11.5px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.7px; color: var(--blue);
-    margin-bottom: 14px;
-    display: flex; align-items: center; gap: 8px;
-  }
-
-  .ehdr-line {
-    flex: 1; height: 1px;
-    background: linear-gradient(to right, #bfdbfe, transparent);
-  }
-
-  .fg { margin-bottom: 10px; }
-
-  .fl {
-    display: block; font-size: 10.5px; font-weight: 800;
-    text-transform: uppercase; letter-spacing: 0.5px;
-    color: var(--muted); margin-bottom: 5px;
-  }
-
-  .fi, .ft {
-    width: 100%; border: 1.5px solid var(--border);
-    border-radius: var(--r-sm); padding: 9px 12px;
-    font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500;
-    color: var(--ink); background: #fff; outline: none;
-    transition: border-color var(--t);
-  }
-
-  .fi:focus, .ft:focus { border-color: var(--blue); }
-
-  .ft {
-    font-family: inherit; font-size: 13.5px; font-weight: 400;
-    resize: vertical; min-height: 66px; line-height: 1.5;
-  }
-
-  .frow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-  /* Stop toggle row */
-  .stop-row {
-    display: flex; align-items: center; justify-content: space-between;
-    background: var(--pending-bg); border: 1px solid var(--pending-bdr);
-    border-radius: var(--r-sm); padding: 11px 13px; margin-bottom: 10px;
-  }
-
-  .stop-lbl {
-    font-size: 13px; font-weight: 700; color: var(--pending);
-    display: flex; align-items: center; gap: 6px;
-  }
-
-  /* Toggle switch */
-  .tog { position: relative; width: 46px; height: 26px; flex-shrink: 0; }
-  .tog input { opacity: 0; width: 0; height: 0; position: absolute; }
-
-  .tog-track {
-    position: absolute; inset: 0;
-    background: #d1d5db; border-radius: 26px; cursor: pointer;
-    transition: background var(--t);
-  }
-
-  .tog-track::before {
-    content: ''; position: absolute;
-    width: 20px; height: 20px;
-    left: 3px; top: 3px;
-    background: #fff; border-radius: 50%;
-    transition: transform var(--t);
-    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
-  }
-
-  .tog input:checked + .tog-track { background: var(--pending); }
-  .tog input:checked + .tog-track::before { transform: translateX(20px); }
-
-  /* Save button */
-  .savebtn {
-    width: 100%; background: var(--ink); color: #fff;
-    border: none; border-radius: var(--r-sm);
-    padding: 13px 16px; font-family: inherit;
-    font-size: 14.5px; font-weight: 800;
-    cursor: pointer; margin-top: 14px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    letter-spacing: -0.2px;
-    transition: background var(--t), transform var(--t);
-  }
-
-  .savebtn:active { transform: scale(0.98); background: var(--blue); }
-  .savebtn:disabled { background: var(--light); cursor: not-allowed; transform: none; }
-
-  .btn-ring {
-    width: 16px; height: 16px;
-    border: 2.5px solid rgba(255,255,255,0.3);
-    border-top-color: #fff; border-radius: 50%;
-    animation: spin 0.65s linear infinite;
-    display: none; flex-shrink: 0;
-  }
-
-  .savebtn.loading .btn-ring { display: block; }
-  .savebtn.loading .btxt     { display: none; }
-
-  .save-note {
-    text-align: center; font-size: 10.5px;
-    color: var(--approved); font-weight: 600; margin-top: 6px;
-  }
-
-  /* ══════════════════════════════════════════════════════
-     SETTINGS PANEL (slide-up from bottom)
-  ══════════════════════════════════════════════════════ */
-  #settings-overlay {
-    position: fixed; inset: 0; z-index: 500;
-    background: rgba(13,27,53,0.55);
-    display: none; align-items: flex-end; justify-content: center;
-    backdrop-filter: blur(3px);
-  }
-
-  #settings-overlay.show { display: flex; }
-
-  #settings-panel {
-    background: var(--surface); border-radius: 20px 20px 0 0;
-    padding: 0 0 40px; width: 100%; max-width: 520px;
-    box-shadow: var(--shadow-lg);
-    animation: slideUp 0.28s cubic-bezier(0.34,1.2,0.64,1);
-  }
-
-  @keyframes slideUp {
-    from { transform: translateY(100%); }
-    to   { transform: translateY(0); }
-  }
-
-  .panel-handle {
-    width: 36px; height: 4px; background: var(--border);
-    border-radius: 99px; margin: 12px auto 0;
-  }
-
-  .panel-title {
-    font-size: 16px; font-weight: 800; color: var(--ink);
-    padding: 16px 20px 0; letter-spacing: -0.3px;
-  }
-
-  .panel-section {
-    padding: 16px 20px;
-    border-top: 1px solid var(--border);
-    margin-top: 12px;
-  }
-
-  .panel-section-title {
-    font-size: 11px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.6px; color: var(--light); margin-bottom: 10px;
-  }
-
-  /* Share link box */
-  .share-box {
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: var(--r-sm); padding: 10px 12px;
-    display: flex; align-items: center; gap: 10px;
-  }
-
-  .share-url-text {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11px; color: var(--muted);
-    flex: 1; overflow: hidden; white-space: nowrap;
-    text-overflow: ellipsis; line-height: 1.4;
-  }
-
-  .copy-btn {
-    flex-shrink: 0; background: var(--ink); color: #fff;
-    border: none; border-radius: var(--r-sm); padding: 7px 12px;
-    font-family: inherit; font-size: 12.5px; font-weight: 700;
-    cursor: pointer; transition: background var(--t);
-    white-space: nowrap;
-  }
-
-  .copy-btn:active { background: var(--blue); }
-  .copy-btn.copied { background: var(--approved); }
-
-  .share-hint {
-    font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.4;
-  }
-
-  .panel-input {
-    width: 100%; border: 1.5px solid var(--border);
-    border-radius: var(--r-sm); padding: 10px 13px;
-    font-family: 'JetBrains Mono', monospace; font-size: 12px;
-    color: var(--ink); background: #fff; outline: none;
-    transition: border-color var(--t);
-  }
-
-  .panel-input:focus { border-color: var(--blue); }
-
-  .panel-btn-row { display: flex; gap: 8px; margin-top: 10px; }
-
-  .panel-btn {
-    flex: 1; padding: 11px; border-radius: var(--r-sm);
-    border: none; font-family: inherit; font-size: 13.5px; font-weight: 700;
-    cursor: pointer; transition: all var(--t);
-  }
-
-  .panel-btn.primary { background: var(--ink); color: #fff; }
-  .panel-btn.primary:active { background: var(--blue); }
-  .panel-btn.danger  { background: var(--pending-bg); color: var(--pending); border: 1px solid var(--pending-bdr); }
-  .panel-btn.danger:active { background: #fee2e2; }
-
-  /* ══════════════════════════════════════════════════════
-     TOASTS
-  ══════════════════════════════════════════════════════ */
-  #toasts {
-    position: fixed; bottom: 24px; left: 50%;
-    transform: translateX(-50%);
-    z-index: 8000; display: flex; flex-direction: column-reverse;
-    align-items: center; gap: 7px;
-    pointer-events: none;
-    width: calc(100vw - 28px); max-width: 380px;
-  }
-
-  .toast {
-    width: 100%; background: #1e293b; color: #fff;
-    padding: 11px 16px; border-radius: var(--r);
-    font-size: 13.5px; font-weight: 600;
-    box-shadow: var(--shadow-md);
-    display: flex; align-items: center; gap: 9px;
-    animation: tIn 0.28s cubic-bezier(0.34,1.4,0.64,1) forwards;
-  }
-
-  .toast.ok  { background: #064e3b; border-left: 4px solid var(--approved); }
-  .toast.err { background: #450a0a; border-left: 4px solid var(--pending); }
-  .toast.wrn { background: #451a03; border-left: 4px solid var(--review); }
-
-  @keyframes tIn {
-    from { opacity:0; transform:translateY(14px) scale(0.93); }
-    to   { opacity:1; transform:translateY(0) scale(1); }
-  }
-  @keyframes tOut {
-    to { opacity:0; transform:translateY(8px) scale(0.95); }
-  }
-
-  /* ══════════════════════════════════════════════════════
-     EMPTY STATE
-  ══════════════════════════════════════════════════════ */
-  .empty {
-    text-align: center; padding: 70px 20px; color: var(--muted);
-  }
-
-  .empty-ico { font-size: 46px; display: block; margin-bottom: 14px; }
-  .empty h3  { font-size: 17px; font-weight: 800; color: var(--ink); margin-bottom: 5px; letter-spacing: -0.3px; }
-  .empty p   { font-size: 13px; }
-
-  /* ══════════════════════════════════════════════════════
-     RESPONSIVE
-  ══════════════════════════════════════════════════════ */
-  @media (min-width: 540px) { .igrid { grid-template-columns: 1fr 1fr 1fr; } }
-  @media (min-width: 700px) { .igrid { grid-template-columns: repeat(4, 1fr); } }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<title>Rate Approval — MD Sir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════
+   VARIABLES & RESET
+═══════════════════════════════════════════ */
+*, *::before, *::after {
+  box-sizing: border-box; margin: 0; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root {
+  --bg:       #0f172a;
+  --bg2:      #1e293b;
+  --surface:  #ffffff;
+  --border:   #e2e8f0;
+  --muted:    #64748b;
+  --light:    #94a3b8;
+  --ink:      #0f172a;
+
+  /* Powder = warm amber */
+  --p-main:   #f59e0b;
+  --p-dark:   #b45309;
+  --p-bg:     #fffbeb;
+  --p-bdr:    #fde68a;
+  --p-glow:   rgba(245,158,11,0.35);
+
+  /* Liquid = cool teal */
+  --l-main:   #06b6d4;
+  --l-dark:   #0e7490;
+  --l-bg:     #ecfeff;
+  --l-bdr:    #a5f3fc;
+  --l-glow:   rgba(6,182,212,0.35);
+
+  --green:    #16a34a;
+  --green-bg: #f0fdf4;
+  --red:      #dc2626;
+  --red-bg:   #fef2f2;
+
+  --r:     14px;
+  --rsm:   9px;
+  --rp:    999px;
+  --sh:    0 2px 8px rgba(0,0,0,0.08);
+  --shdp:  0 8px 32px rgba(0,0,0,0.12);
+  --t:     0.17s ease;
+}
+
+html, body {
+  height: 100%;
+  font-family: 'Sora', -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overscroll-behavior: none;
+}
+
+/* ═══════════════════════════════════════════
+   LOGIN SCREEN
+═══════════════════════════════════════════ */
+#login-screen {
+  min-height: 100vh;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 24px 20px;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+
+/* subtle grid bg */
+#login-screen::before {
+  content: '';
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+}
+
+.login-logo {
+  font-size: 52px; margin-bottom: 10px;
+  animation: bob 2.4s ease-in-out infinite;
+}
+
+@keyframes bob { 0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)} }
+
+.login-title {
+  font-size: 26px; font-weight: 800; color: #fff;
+  letter-spacing: -0.8px; margin-bottom: 4px;
+}
+
+.login-sub {
+  font-size: 13px; color: rgba(255,255,255,0.45);
+  font-weight: 500; margin-bottom: 44px;
+}
+
+.login-label {
+  font-size: 11px; font-weight: 700; letter-spacing: 1.2px;
+  text-transform: uppercase; color: rgba(255,255,255,0.35);
+  margin-bottom: 14px;
+}
+
+.login-choices {
+  width: 100%; max-width: 340px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+
+.login-btn {
+  width: 100%;
+  padding: 22px 20px;
+  border: 2px solid transparent;
+  border-radius: var(--r);
+  cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; gap: 16px;
+  transition: all 0.22s cubic-bezier(0.34,1.2,0.64,1);
+  position: relative; overflow: hidden;
+}
+
+.login-btn::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+  opacity: 0; transition: opacity var(--t);
+}
+
+.login-btn:active { transform: scale(0.97); }
+.login-btn:active::after { opacity: 1; }
+
+.login-btn.powder {
+  background: linear-gradient(135deg, #1a1200 0%, #2d1f00 100%);
+  border-color: var(--p-main);
+  box-shadow: 0 0 0 0 var(--p-glow);
+}
+
+.login-btn.powder:hover {
+  box-shadow: 0 0 24px var(--p-glow);
+  transform: translateY(-2px);
+}
+
+.login-btn.liquid {
+  background: linear-gradient(135deg, #001a1f 0%, #002530 100%);
+  border-color: var(--l-main);
+  box-shadow: 0 0 0 0 var(--l-glow);
+}
+
+.login-btn.liquid:hover {
+  box-shadow: 0 0 24px var(--l-glow);
+  transform: translateY(-2px);
+}
+
+.lb-icon {
+  font-size: 32px; flex-shrink: 0;
+  width: 52px; height: 52px;
+  border-radius: var(--rsm);
+  display: flex; align-items: center; justify-content: center;
+}
+
+.powder .lb-icon { background: rgba(245,158,11,0.15); }
+.liquid .lb-icon { background: rgba(6,182,212,0.15); }
+
+.lb-text { text-align: left; }
+.lb-name {
+  font-size: 20px; font-weight: 800; letter-spacing: -0.5px;
+  line-height: 1.1; margin-bottom: 3px;
+}
+.powder .lb-name { color: var(--p-main); }
+.liquid .lb-name { color: var(--l-main); }
+
+.lb-desc { font-size: 12px; color: rgba(255,255,255,0.4); font-weight: 500; }
+
+.lb-arrow {
+  margin-left: auto; font-size: 18px;
+  opacity: 0.4; flex-shrink: 0;
+  transition: transform var(--t), opacity var(--t);
+}
+.login-btn:hover .lb-arrow { opacity: 1; transform: translateX(4px); }
+
+/* ═══════════════════════════════════════════
+   MAIN APP
+═══════════════════════════════════════════ */
+#app { display: none; min-height: 100vh; }
+#app.show { display: block; }
+
+/* ── HEADER ── */
+#hdr {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 58px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px;
+  z-index: 300;
+  transition: background var(--t), box-shadow var(--t);
+}
+
+#hdr.powder-hdr {
+  background: #1a1200;
+  border-bottom: 2px solid var(--p-main);
+  box-shadow: 0 2px 20px rgba(245,158,11,0.2);
+}
+
+#hdr.liquid-hdr {
+  background: #001a1f;
+  border-bottom: 2px solid var(--l-main);
+  box-shadow: 0 2px 20px rgba(6,182,212,0.2);
+}
+
+.hdr-l { display: flex; align-items: center; gap: 10px; }
+.hdr-ico { font-size: 22px; }
+.hdr-title { font-size: 16px; font-weight: 800; color: #fff; letter-spacing: -0.4px; }
+
+.hdr-mode-tag {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.8px;
+  text-transform: uppercase; padding: 2px 8px;
+  border-radius: var(--rp);
+}
+
+.hdr.powder-hdr .hdr-mode-tag,
+#hdr.powder-hdr .hdr-mode-tag { background: rgba(245,158,11,0.2); color: var(--p-main); }
+#hdr.liquid-hdr .hdr-mode-tag { background: rgba(6,182,212,0.2); color: var(--l-main); }
+
+.hdr-r { display: flex; align-items: center; gap: 6px; }
+
+.hdr-btn {
+  height: 34px; border-radius: var(--rp);
+  border: none; cursor: pointer; color: #fff;
+  font-family: inherit; font-size: 13px; font-weight: 600;
+  padding: 0 13px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  transition: background var(--t);
+}
+
+.hdr-btn.powder-btn { background: rgba(245,158,11,0.18); color: var(--p-main); }
+.hdr-btn.powder-btn:active { background: rgba(245,158,11,0.35); }
+.hdr-btn.liquid-btn { background: rgba(6,182,212,0.18); color: var(--l-main); }
+.hdr-btn.liquid-btn:active { background: rgba(6,182,212,0.35); }
+
+.hdr-btn.logout-btn {
+  background: rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.55);
+  font-size: 12px;
+}
+.hdr-btn.logout-btn:active { background: rgba(255,255,255,0.14); }
+
+.hdr-btn.spinning { animation: spin 0.65s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── COUNT BAR ── */
+#count-bar {
+  position: fixed; top: 58px; left: 0; right: 0;
+  height: 36px; z-index: 299;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px;
+  font-size: 12px; font-weight: 600;
+}
+
+#count-bar.powder-bar { background: #110d00; color: rgba(255,255,255,0.55); }
+#count-bar.liquid-bar { background: #001318; color: rgba(255,255,255,0.55); }
+
+.cb-left { display: flex; align-items: center; gap: 8px; }
+.cb-count { font-weight: 800; font-size: 20px; }
+
+#count-bar.powder-bar .cb-count { color: var(--p-main); }
+#count-bar.liquid-bar  .cb-count { color: var(--l-main); }
+
+.cb-label { font-size: 12px; }
+
+/* ── CONTENT ── */
+/* ── SEARCH BAR ── */
+#searchbar {
+  position: fixed; top: 94px; left: 0; right: 0;
+  z-index: 298;
+  padding: 8px 12px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+}
+
+.srch-wrap { position: relative; }
+
+.srch-ico {
+  position: absolute; left: 11px; top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px; pointer-events: none;
+  color: var(--light);
+}
+
+#srch-inp {
+  width: 100%; height: 42px;
+  border: 1.5px solid var(--border); border-radius: var(--rsm);
+  padding: 0 36px 0 34px;
+  font-family: inherit; font-size: 14px;
+  color: var(--ink); background: #f8fafc; outline: none;
+  transition: border-color var(--t), background var(--t), box-shadow var(--t);
+}
+
+#srch-inp:focus { background: #fff; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+
+#srch-inp.powder-srch:focus { border-color: var(--p-main); box-shadow: 0 0 0 3px var(--p-glow); }
+#srch-inp.liquid-srch:focus  { border-color: var(--l-main); box-shadow: 0 0 0 3px var(--l-glow); }
+#srch-inp::placeholder { color: var(--light); }
+
+#srch-clr {
+  position: absolute; right: 8px; top: 50%;
+  transform: translateY(-50%);
+  background: var(--border); border: none; border-radius: 50%;
+  width: 22px; height: 22px; font-size: 11px; color: var(--muted);
+  cursor: pointer; display: none; align-items: center; justify-content: center;
+}
+#srch-clr.show { display: flex; }
+
+.srch-count {
+  font-size: 11px; color: var(--muted); font-weight: 600;
+  text-align: center; margin-top: 5px;
+  min-height: 16px;
+}
+
+#content {
+  padding-top: 152px;
+  padding-bottom: 80px;
+  min-height: 100vh;
+  background: #f1f5f9;
+}
+
+.cards-inner { max-width: 560px; margin: 0 auto; padding: 12px 12px 0; }
+
+/* ═══════════════════════════════════════════
+   ORDER CARDS
+═══════════════════════════════════════════ */
+.ocard {
+  background: #fff;
+  border-radius: var(--r);
+  margin-bottom: 12px;
+  box-shadow: var(--sh);
+  border: 1.5px solid var(--border);
+  overflow: hidden;
+  transition: box-shadow var(--t), border-color var(--t);
+}
+
+.ocard:active { box-shadow: var(--shdp); }
+.ocard.powder-card { border-left: 5px solid var(--p-main); }
+.ocard.liquid-card { border-left: 5px solid var(--l-main); }
+
+.card-top { padding: 14px 14px 10px; }
+
+.card-id-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.card-id {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; font-weight: 600;
+  padding: 3px 8px; border-radius: 5px;
+}
+
+.powder-card .card-id { background: #fffbeb; color: var(--p-dark); border: 1px solid var(--p-bdr); }
+.liquid-card  .card-id { background: var(--l-bg); color: var(--l-dark); border: 1px solid var(--l-bdr); }
+
+.card-ts {
+  font-size: 10.5px; color: var(--light); font-weight: 500;
+}
+
+.card-ref {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px; font-weight: 600;
+  padding: 2px 7px; border-radius: 5px;
+  background: #f0f4ff; color: #3730a3;
+  border: 1px solid #c7d2fe;
+}
+
+.card-party {
+  font-size: 18px; font-weight: 800; color: var(--ink);
+  letter-spacing: -0.4px; line-height: 1.2; margin-bottom: 2px;
+}
+
+.card-station {
+  font-size: 12px; color: var(--muted); font-weight: 500; margin-bottom: 12px;
+}
+
+/* Info chips row */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+
+.chip {
+  font-size: 11.5px; font-weight: 600;
+  padding: 4px 10px; border-radius: var(--rp);
+  border: 1px solid var(--border);
+  background: #f8fafc; color: var(--ink);
+  display: flex; align-items: center; gap: 4px;
+}
+
+.chip .cl { font-size: 9px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.6px; color: var(--light); margin-right: 2px; }
+
+/* Sales rate display */
+.sales-rate {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; border-radius: var(--rsm);
+  margin-bottom: 10px;
+}
+
+.powder-card .sales-rate { background: #fffbeb; border: 1px solid var(--p-bdr); }
+.liquid-card  .sales-rate { background: var(--l-bg);   border: 1px solid var(--l-bdr); }
+
+.sr-label { font-size: 11px; font-weight: 700; color: var(--muted); }
+.sr-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 17px; font-weight: 700;
+}
+
+.powder-card .sr-val { color: var(--p-dark); }
+.liquid-card  .sr-val { color: var(--l-dark); }
+
+/* Peers already set display */
+.peer-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.peer-box {
+  flex: 1; padding: 8px 10px; border-radius: var(--rsm);
+  background: #f8fafc; border: 1px solid var(--border); text-align: center;
+}
+
+.peer-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.5px; color: var(--light); margin-bottom: 4px; }
+
+.peer-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px; font-weight: 700; color: var(--ink);
+}
+
+.peer-val.empty-val { font-size: 11px; font-style: italic; color: var(--light); font-family: inherit; }
+
+/* ═══════════════════════════════════════════
+   RATE INPUT — THE MAIN HERO ELEMENT
+═══════════════════════════════════════════ */
+.rate-zone {
+  padding: 14px;
+  border-top: 1.5px solid #f0f4f8;
+}
+
+.rate-zone-title {
+  font-size: 10px; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--light);
+  margin-bottom: 10px;
+}
+
+.rate-input-wrap {
+  position: relative; display: flex; align-items: center; gap: 0;
+}
+
+.rate-prefix {
+  position: absolute; left: 14px;
+  font-size: 22px; font-weight: 700; color: var(--light);
+  pointer-events: none; z-index: 1;
+}
+
+.rate-inp {
+  flex: 1;
+  height: 62px;
+  border: 2px solid var(--border);
+  border-radius: var(--rsm);
+  padding: 0 16px 0 38px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 28px; font-weight: 700; color: var(--ink);
+  background: #f8fafc; outline: none;
+  transition: border-color var(--t), background var(--t), box-shadow var(--t);
+  -webkit-appearance: none;
+}
+
+.rate-inp::placeholder { color: #cbd5e1; font-size: 22px; }
+
+.powder-card .rate-inp:focus {
+  border-color: var(--p-main);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(245,158,11,0.12);
+}
+
+.liquid-card .rate-inp:focus {
+  border-color: var(--l-main);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(6,182,212,0.12);
+}
+
+.rate-inp.saved {
+  border-color: var(--green);
+  background: var(--green-bg);
+  animation: savedFlash 0.5s ease;
+}
+
+@keyframes savedFlash {
+  0%   { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+
+.rate-inp.saving {
+  opacity: 0.7; pointer-events: none;
+}
+
+/* Keyboard-style submit row */
+.rate-action-row { display: flex; gap: 8px; margin-top: 10px; }
+
+.rate-submit-btn {
+  flex: 1; height: 50px;
+  border: none; border-radius: var(--rsm);
+  font-family: inherit; font-size: 15px; font-weight: 700;
+  cursor: pointer; letter-spacing: -0.2px;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: all var(--t);
+}
+
+.powder-card .rate-submit-btn {
+  background: var(--p-main); color: #fff;
+}
+.powder-card .rate-submit-btn:active { background: var(--p-dark); transform: scale(0.98); }
+
+.liquid-card .rate-submit-btn {
+  background: var(--l-main); color: #fff;
+}
+.liquid-card .rate-submit-btn:active { background: var(--l-dark); transform: scale(0.98); }
+
+.rate-submit-btn:disabled {
+  background: var(--border) !important; color: var(--light) !important;
+  cursor: not-allowed; transform: none !important;
+}
+
+.rate-submit-btn.loading { pointer-events: none; }
+
+.btn-ring {
+  width: 18px; height: 18px;
+  border: 2.5px solid rgba(255,255,255,0.3);
+  border-top-color: #fff; border-radius: 50%;
+  animation: spin 0.65s linear infinite;
+  display: none;
+}
+
+.rate-submit-btn.loading .btn-ring { display: block; }
+.rate-submit-btn.loading .btxt     { display: none; }
+
+.rate-save-note {
+  font-size: 11px; text-align: center;
+  color: var(--green); font-weight: 600; margin-top: 6px;
+  min-height: 16px;
+}
+
+/* ═══════════════════════════════════════════
+   EMPTY / DONE STATE
+═══════════════════════════════════════════ */
+.done-state {
+  text-align: center; padding: 70px 20px;
+}
+
+.done-icon { font-size: 60px; margin-bottom: 16px; }
+.done-title { font-size: 22px; font-weight: 800; color: var(--ink); letter-spacing: -0.5px; margin-bottom: 8px; }
+.done-sub { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+/* ═══════════════════════════════════════════
+   SPLASH
+═══════════════════════════════════════════ */
+#splash {
+  position: fixed; inset: 0;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 16px; z-index: 9999;
+  transition: opacity 0.4s ease;
+}
+
+#splash.gone { opacity: 0; pointer-events: none; }
+
+.s-ring {
+  width: 36px; height: 36px;
+  border: 3px solid rgba(255,255,255,0.12);
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+
+#splash.powder-splash .s-ring { border-top-color: var(--p-main); }
+#splash.liquid-splash  .s-ring { border-top-color: var(--l-main); }
+
+.s-msg { font-size: 13px; color: rgba(255,255,255,0.45); font-weight: 500; }
+
+/* ═══════════════════════════════════════════
+   TOASTS
+═══════════════════════════════════════════ */
+#toasts {
+  position: fixed; bottom: 22px; left: 50%;
+  transform: translateX(-50%);
+  z-index: 8000; display: flex; flex-direction: column-reverse;
+  align-items: center; gap: 7px;
+  pointer-events: none;
+  width: calc(100vw - 28px); max-width: 360px;
+}
+
+.toast {
+  width: 100%;
+  padding: 12px 16px; border-radius: var(--r);
+  font-size: 13.5px; font-weight: 600;
+  box-shadow: var(--shdp);
+  display: flex; align-items: center; gap: 9px;
+  animation: tIn 0.26s cubic-bezier(0.34,1.4,0.64,1) forwards;
+}
+
+.toast.ok  { background: #052e16; border-left: 4px solid var(--green); color: #86efac; }
+.toast.err { background: #450a0a; border-left: 4px solid var(--red);   color: #fca5a5; }
+.toast.wrn { background: #451a03; border-left: 4px solid #f59e0b;      color: #fde68a; }
+
+@keyframes tIn {
+  from { opacity:0; transform:translateY(12px) scale(0.94); }
+  to   { opacity:1; transform:translateY(0) scale(1); }
+}
+@keyframes tOut {
+  to { opacity:0; transform:translateY(8px) scale(0.95); }
+}
+
+/* ═══════════════════════════════════════════
+   SETTINGS PANEL
+═══════════════════════════════════════════ */
+#settings-overlay {
+  position: fixed; inset: 0; z-index: 500;
+  background: rgba(13,27,53,0.55);
+  display: none; align-items: flex-end; justify-content: center;
+  backdrop-filter: blur(3px);
+}
+
+#settings-overlay.show { display: flex; }
+
+#settings-panel {
+  background: #fff; border-radius: 20px 20px 0 0;
+  padding: 0 0 40px; width: 100%; max-width: 520px;
+  box-shadow: var(--shdp);
+  animation: slideUp 0.28s cubic-bezier(0.34,1.2,0.64,1);
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+.panel-handle {
+  width: 36px; height: 4px; background: var(--border);
+  border-radius: 99px; margin: 12px auto 0;
+}
+
+.panel-title { font-size: 17px; font-weight: 800; color: var(--ink); padding: 16px 20px 0; }
+
+.panel-section {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+}
+
+.panel-section-title {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.8px; color: var(--light); margin-bottom: 12px;
+}
+
+.url-row {
+  display: flex; gap: 8px; margin-bottom: 10px;
+}
+
+.url-input {
+  flex: 1; height: 40px;
+  border: 1.5px solid var(--border); border-radius: var(--rsm);
+  padding: 0 12px;
+  font-family: 'JetBrains Mono', monospace; font-size: 11.5px;
+  color: var(--ink); background: #f8fafc; outline: none;
+  transition: border-color var(--t);
+}
+
+.url-input:focus { border-color: #2563eb; background: #fff; }
+.url-input::placeholder { color: var(--light); font-size: 10.5px; }
+
+.url-save-btn {
+  height: 40px; padding: 0 16px;
+  border: none; border-radius: var(--rsm);
+  background: var(--ink); color: #fff;
+  font-family: inherit; font-size: 13px; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+  transition: background var(--t);
+}
+
+.url-save-btn:active { background: #2563eb; }
+
+.url-note { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+
+.panel-close-btn {
+  display: block; width: calc(100% - 40px); margin: 14px 20px 0;
+  height: 46px; border: 1.5px solid var(--border); border-radius: var(--rsm);
+  background: #fff; color: var(--muted); font-family: inherit;
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: background var(--t);
+}
+
+.panel-close-btn:active { background: #f8fafc; }
+</style>
 </head>
 <body>
 
-<!-- ══════════════════════════════════════════════════════
-     SPLASH LOADER
-══════════════════════════════════════════════════════ -->
+<!-- ══════ SPLASH ══════ -->
 <div id="splash">
-  <div class="s-logo">📦</div>
   <div class="s-ring"></div>
-  <p class="s-msg" id="splash-msg">Initializing…</p>
+  <p class="s-msg" id="splash-msg">Loading…</p>
 </div>
 
-<!-- ══════════════════════════════════════════════════════
-     MAIN APP
-══════════════════════════════════════════════════════ -->
-<div id="app">
+<!-- ══════ LOGIN SCREEN ══════ -->
+<div id="login-screen" style="display:none;">
+  <div class="login-logo" id="login-logo">⚡</div>
+  <div class="login-title">MD Rate Approval</div>
+  <div class="login-sub">Select product category to continue</div>
+  <div class="login-label">Choose your login</div>
+  <div class="login-choices">
+    <button class="login-btn powder" onclick="enterMode('powder')">
+      <div class="lb-icon">🏔️</div>
+      <div class="lb-text">
+        <div class="lb-name">Powder</div>
+        <div class="lb-desc">Powder product rate approvals</div>
+      </div>
+      <div class="lb-arrow">→</div>
+    </button>
+    <button class="login-btn liquid" onclick="enterMode('liquid')">
+      <div class="lb-icon">💧</div>
+      <div class="lb-text">
+        <div class="lb-name">Liquid</div>
+        <div class="lb-desc">Liquid product rate approvals</div>
+      </div>
+      <div class="lb-arrow">→</div>
+    </button>
+  </div>
+</div>
 
-  <!-- Header -->
+<!-- ══════ MAIN APP ══════ -->
+<div id="app">
   <div id="hdr">
     <div class="hdr-l">
-      <div class="hdr-icon">📦</div>
-      <div>
-        <div class="hdr-title">Order Approvals</div>
-        <div class="hdr-count" id="hdr-count">Loading…</div>
-      </div>
+      <div class="hdr-ico" id="hdr-ico">⚡</div>
+      <div class="hdr-title" id="hdr-title">Rate Approval</div>
+      <div class="hdr-mode-tag" id="hdr-mode-tag">—</div>
     </div>
     <div class="hdr-r">
-      <button class="hdr-btn share-hdr-btn" onclick="openSettings()" title="Share &amp; Settings">
-        🔗 Share
-      </button>
-      <button class="hdr-btn" id="refresh-btn" onclick="loadData()" title="Refresh">↻</button>
+      <button class="hdr-btn" id="settings-btn" onclick="openSettings()">⚙️</button>
+      <button class="hdr-btn" id="refresh-btn" onclick="loadData()">↻</button>
+      <button class="hdr-btn logout-btn" onclick="logout()">← Back</button>
     </div>
   </div>
 
-  <!-- Stats strip -->
-  <div id="stats">
-    <div class="stat-p active-stat" data-sf="all" onclick="setFilter('all')">
-      <span class="sdot all"></span><span id="s-all">All (0)</span>
+  <div id="count-bar">
+    <div class="cb-left">
+      <span class="cb-count" id="cb-num">0</span>
+      <span class="cb-label">pending rates</span>
     </div>
-    <div class="stat-p" data-sf="pending" onclick="setFilter('pending')">
-      <span class="sdot pending"></span><span id="s-pending">Pending (0)</span>
-    </div>
-    <div class="stat-p" data-sf="review" onclick="setFilter('review')">
-      <span class="sdot review"></span><span id="s-review">Review (0)</span>
-    </div>
-    <div class="stat-p" data-sf="approved" onclick="setFilter('approved')">
-      <span class="sdot approved"></span><span id="s-approved">Approved (0)</span>
-    </div>
-    <div class="stat-p" data-sf="stopped" onclick="setFilter('stopped')">
-      <span class="sdot stopped"></span><span id="s-stopped">Stopped (0)</span>
-    </div>
+    <span style="font-size:11px;" id="cb-time">—</span>
   </div>
 
   <!-- Search bar -->
   <div id="searchbar">
     <div class="srch-wrap">
       <span class="srch-ico">🔍</span>
-      <input type="search" id="srch-inp"
-        placeholder="Search by ID, Ref No or Customer Name…"
-        oninput="onSearch(this.value)"
-        autocomplete="off" autocorrect="off" spellcheck="false">
+      <input type="search" id="srch-inp" placeholder="Search by Ref No, Party Name, Product…"
+        oninput="onSearch(this.value)" autocomplete="off" autocorrect="off" spellcheck="false">
       <button id="srch-clr" onclick="clearSearch()">✕</button>
     </div>
-    <div class="filter-strip">
-      <button class="fbtn active" data-f="all"      onclick="setFilter('all')">All</button>
-      <button class="fbtn"        data-f="pending"   onclick="setFilter('pending')">⏳ Pending</button>
-      <button class="fbtn"        data-f="review"    onclick="setFilter('review')">🔄 Review</button>
-      <button class="fbtn"        data-f="approved"  onclick="setFilter('approved')">✅ Approved</button>
-      <button class="fbtn"        data-f="stopped"   onclick="setFilter('stopped')">🚫 Stopped</button>
-    </div>
+    <div class="srch-count" id="srch-count"></div>
   </div>
 
-  <!-- Cards -->
   <div id="content">
     <div class="cards-inner" id="cards"></div>
   </div>
 </div>
 
-<!-- ══════════════════════════════════════════════════════
-     SETTINGS / SHARE PANEL
-══════════════════════════════════════════════════════ -->
+<!-- ══════ SETTINGS PANEL ══════ -->
 <div id="settings-overlay" onclick="closeSettingsOuter(event)">
   <div id="settings-panel">
     <div class="panel-handle"></div>
-    <div class="panel-title">⚙️ Settings &amp; Share</div>
+    <div class="panel-title">⚙️ Settings</div>
 
-    <!-- Share link section -->
     <div class="panel-section">
-      <div class="panel-section-title">🔗 Shareable Link</div>
-      <div class="share-box">
-        <div class="share-url-text" id="share-url-display">—</div>
-        <button class="copy-btn" id="copy-btn" onclick="copyShareUrl()">Copy</button>
+      <div class="panel-section-title">🔗 Google Apps Script URL (one URL for both sheets)</div>
+      <div class="url-row">
+        <input class="url-input" id="gas-url-inp" type="url"
+          placeholder="https://script.google.com/macros/s/…/exec">
+        <button class="url-save-btn" onclick="saveUrl()">Save</button>
       </div>
-      <p class="share-hint">
-        Share this link with your team. The Google Sheet is baked in — anyone who opens it sees live data and can update records immediately. No login required.
-      </p>
+      <p class="url-note">Paste the single /exec URL from your Apps Script deployment. It handles both Powder and Liquid tabs automatically.</p>
     </div>
 
-
+    <button class="panel-close-btn" onclick="closeSettings()">Close</button>
   </div>
 </div>
 
-<!-- Toasts -->
+<!-- ══════ TOASTS ══════ -->
 <div id="toasts"></div>
 
-<!-- ══════════════════════════════════════════════════════
-     JAVASCRIPT
-══════════════════════════════════════════════════════ -->
+<!-- ══════ JAVASCRIPT ══════ -->
 <script>
-/* ══════════════════════════════════════════════════════
-   ⚙️  CONFIGURATION — PASTE YOUR GAS URL ON THE LINE BELOW
-   ══════════════════════════════════════════════════════
-   Steps:
-     1. In Google Sheet → Extensions → Apps Script → paste Code.gs
-     2. Deploy → New Deployment → Web App
-        Execute as: Me  |  Access: Anyone, even anonymous
-     3. Copy the /exec URL and paste it below (replace the placeholder)
-     4. Save this file and upload to GitHub Pages
-   ══════════════════════════════════════════════════════ */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbxO636U0L5HTJW-v82FI7O7ekiyD-J9hWArXZIxGg4YJ1AMeAiJdCKlq1tnMc_q3jwCOQ/exec';
-/* ══════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════
+   ⚙️  CONFIGURATION
+   Paste your Google Apps Script URLs below,
+   OR enter them in Settings (⚙️) from the app.
+   ══════════════════════════════════════════════ */
+var DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwX__sNrFpFG1J-nk9KXE_7PP6engTt5Dw4TYXn0MpE4Cp-LJClYiPzPdLfqRK7n1ns8A/exec';
+/* ══════════════════════════════════════════════ */
 
-/* ──────────────────────────────────────────────────────
-   STATE
-────────────────────────────────────────────────────── */
-var A = {
-  gasUrl:   GAS_URL,
+var S = {
+  mode:     null,   // 'powder' | 'liquid'
+  gasUrl:   null,
   records:  [],
   filtered: [],
-  filter:   'all',
   query:    '',
   loading:  false
 };
 
-/* ──────────────────────────────────────────────────────
-   BOOT
-────────────────────────────────────────────────────── */
+/* ── BOOT ── */
 (function init() {
-  if (!GAS_URL || GAS_URL === 'PASTE_YOUR_APPS_SCRIPT_URL_HERE') {
+  ge('login-screen').style.display = 'none';
+  ge('app').style.display = 'none';
+  ge('splash').style.display = 'flex';
+
+  // Pre-fill settings input from localStorage
+  ge('gas-url-inp').value = ls('gasUrl') || DEFAULT_GAS_URL;
+
+  setTimeout(function() {
     hideSplash();
-    // Show a friendly error instead of blank screen
-    document.body.innerHTML =
-      '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;' +
-      'background:#0d1b35;padding:24px;">' +
-      '<div style="background:#fff;border-radius:16px;padding:32px 24px;max-width:400px;' +
-      'width:100%;text-align:center;font-family:sans-serif;">' +
-      '<div style="font-size:40px;margin-bottom:12px;">⚙️</div>' +
-      '<h2 style="font-size:20px;font-weight:800;color:#0d1b35;margin-bottom:10px;">' +
-        'GAS URL not set</h2>' +
-      '<p style="color:#64748b;font-size:14px;line-height:1.6;margin-bottom:18px;">' +
-        'Open <strong>index.html</strong> in a text editor, find the line:<br><br>' +
-        '<code style="background:#f1f5f9;padding:4px 8px;border-radius:6px;font-size:12px;">' +
-        "var GAS_URL = 'PASTE_YOUR_APPS_SCRIPT_URL_HERE';</code><br><br>" +
-        'Replace the placeholder with your Apps Script <code>/exec</code> URL, ' +
-        'save the file, and upload to GitHub.</p>' +
-      '<a href="https://github.com" target="_blank" style="display:inline-block;' +
-      'background:#0d1b35;color:#fff;padding:11px 24px;border-radius:8px;' +
-      'font-weight:700;text-decoration:none;font-size:14px;">Open GitHub →</a>' +
-      '</div></div>';
+    ge('login-screen').style.display = 'flex';
+  }, 600);
+})();
+
+/* ── ENTER MODE (login) ── */
+function enterMode(mode) {
+  S.mode = mode;
+
+  // Single URL for both Powder and Liquid
+  S.gasUrl = ls('gasUrl') || DEFAULT_GAS_URL;
+
+  // Check URL is set
+  if (!S.gasUrl || S.gasUrl.indexOf('PASTE_') !== -1) {
+    ge('login-screen').style.display = 'none';
+    ge('app').style.display = 'block';
+    applyTheme();
+    ge('cards').innerHTML = doneHTML(
+      '⚙️',
+      'GAS URL not set',
+      'Tap the ⚙️ button in the top right, paste your Google Apps Script URL, and tap Save.'
+    );
+    ge('cb-num').textContent = '0';
+    ge('cb-time').textContent = '';
     return;
   }
 
-  setSplash('Connecting to Google Sheet…');
-  hideSplash();
-  showApp();
+  ge('login-screen').style.display = 'none';
+  ge('app').style.display = 'block';
+  applyTheme();
   loadData();
-})();
-
-
-/* ──────────────────────────────────────────────────────
-   SHOW APP
-────────────────────────────────────────────────────── */
-function showApp() {
-  ge('app').classList.add('show');
-  adjustLayout();
-  window.addEventListener('resize', adjustLayout);
-  updateShareDisplay();
 }
 
-/* ──────────────────────────────────────────────────────
-   LOAD DATA FROM GAS API
-────────────────────────────────────────────────────── */
+/* ── APPLY THEME ── */
+function applyTheme() {
+  var m = S.mode;
+  var hdr = ge('hdr');
+  var cb  = ge('count-bar');
+
+  hdr.className = m + '-hdr';
+  cb.className  = m + '-bar';
+
+  ge('hdr-ico').textContent        = m === 'powder' ? '🏔️' : '💧';
+  ge('hdr-title').textContent      = m === 'powder' ? 'Powder Rates' : 'Liquid Rates';
+  ge('hdr-mode-tag').textContent   = m.toUpperCase();
+
+  var sbtn = ge('settings-btn');
+  sbtn.className = 'hdr-btn ' + m + '-btn';
+
+  var rbtn = ge('refresh-btn');
+  rbtn.className = 'hdr-btn ' + m + '-btn';
+
+  // Search input theme
+  ge('srch-inp').className = m + '-srch';
+}
+
+/* ── LOGOUT ── */
+function logout() {
+  S.mode = null; S.gasUrl = null; S.records = []; S.filtered = []; S.query = '';
+  ge('app').style.display = 'none';
+  ge('login-screen').style.display = 'flex';
+}
+
+/* ── LOAD DATA ── */
 function loadData() {
-  if (A.loading) return;
-  A.loading = true;
+  if (S.loading) return;
+  S.loading = true;
 
   var rbtn = ge('refresh-btn');
   rbtn.classList.add('spinning');
 
-  apiCall(A.gasUrl, { action: 'getAll' })
+  apiCall(S.gasUrl, { action: 'getAll', sheet: S.mode === 'powder' ? 'Powder' : 'Liquid' })
     .then(function(res) {
-      A.loading = false;
+      S.loading = false;
       rbtn.classList.remove('spinning');
 
       if (!res.success) {
-        toast('Error: ' + (res.error || 'Unknown error'), 'err');
-        renderEmpty('Load failed', res.error || 'Check your connection');
+        toast('Error: ' + (res.error || 'Unknown'), 'err');
+        ge('cards').innerHTML = doneHTML('❌', 'Load failed', res.error || 'Check your GAS URL');
         return;
       }
 
-      A.records = res.data || [];
-      updateStats();
-      runFS();
+      S.records = (res.data || []).filter(function(r) {
+        // Only show rows where MD sir has NOT yet written a rate
+        return !r.mdRate || r.mdRate.toString().trim() === '';
+      });
 
-      ge('hdr-count').textContent =
-        res.total + ' records · ' + new Date().toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'});
+      S.query   = '';
+      ge('srch-inp').value = '';
+      ge('srch-clr').classList.remove('show');
+      S.filtered = S.records.slice();
 
-      toast('Loaded ' + res.total + ' records', 'ok');
+      renderCards();
+      ge('cb-num').textContent  = S.records.length;
+      ge('cb-time').textContent = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+      ge('srch-count').textContent = '';
+
+      if (S.records.length === 0) {
+        ge('cards').innerHTML = doneHTML('🎉', 'All Done!', 'All pending rates have been approved. Tap ↻ to refresh.');
+      }
+
+      toast('Loaded ' + S.records.length + ' pending record' + (S.records.length !== 1 ? 's' : ''), 'ok');
     })
     .catch(function(err) {
-      A.loading = false;
+      S.loading = false;
       rbtn.classList.remove('spinning');
       toast('Network error: ' + err.message, 'err');
     });
 }
 
-/* ──────────────────────────────────────────────────────
-   API CALL (all via GET to avoid CORS preflight)
-────────────────────────────────────────────────────── */
+/* ── RENDER CARDS ── */
+function renderCards() {
+  var list = S.filtered;
+  if (!list || !list.length) {
+    if (S.query) {
+      ge('cards').innerHTML = doneHTML('🔍', 'No results', 'No records match "' + h(S.query) + '". Try a different search.');
+    } else {
+      ge('cards').innerHTML = doneHTML('🎉', 'All Done!', 'No pending rates. Tap ↻ to refresh.');
+    }
+    return;
+  }
+
+  var m = S.mode;
+  var html = list.map(function(r) {
+    var ri = r.ri;
+    var cardClass = 'ocard ' + m + '-card';
+    var out = '<div class="' + cardClass + '" id="card-' + ri + '">';
+    out += '<div class="card-top">';
+
+    // ID row — Unique ID + Ref No + timestamp
+    out += '<div class="card-id-row">';
+    out += '<div style="display:flex;align-items:center;gap:6px;">';
+    out += '<span class="card-id">' + h(r.uid || ('Row ' + ri)) + '</span>';
+    if (r.ref) out += '<span class="card-ref">REF# ' + h(r.ref) + '</span>';
+    out += '</div>';
+    out += '<span class="card-ts">' + h(r.ts || '') + '</span>';
+    out += '</div>';
+
+    // Party + station
+    out += '<div class="card-party">' + h(r.cust || '—') + '</div>';
+    if (r.station) out += '<div class="card-station">📍 ' + h(r.station) + '</div>';
+
+    // Chip row: product, qty, salesperson
+    out += '<div class="chip-row">';
+    if (r.product) out += '<div class="chip"><span class="cl">Product</span>' + h(r.product) + '</div>';
+    if (r.qty)     out += '<div class="chip"><span class="cl">Qty</span>' + h(r.qty) + '</div>';
+    if (r.sp)      out += '<div class="chip"><span class="cl">Sales</span>' + h(r.sp) + '</div>';
+    out += '</div>';
+
+    // Rate row — original rate + sales person rate
+    out += '<div class="peer-row">';
+    out += peerBox('📋 Order Rate',         r.rate  || '—');
+    out += peerBox('🧑‍💼 Sales Person Rate', r.sRate || '—');
+    out += '</div>';
+
+    // Peer rates (Ashish & Gaurav) — info only
+    out += '<div class="peer-row">';
+    out += peerBox('Ashish Mukherjee', r.rateA);
+    out += peerBox('Gaurav Ji',        r.rateG);
+    out += '</div>';
+
+    out += '</div>'; // .card-top
+
+    // Rate zone
+    out += '<div class="rate-zone">';
+    out += '<div class="rate-zone-title">✍️ Enter MD Sir Rate</div>';
+    out += '<div class="rate-input-wrap">';
+    out += '<span class="rate-prefix">₹</span>';
+    out += '<input class="rate-inp" id="ri-' + ri + '" type="number" inputmode="numeric"';
+    out += ' placeholder="0" autocomplete="off"';
+    out += ' onkeydown="rateKeydown(event,' + ri + ')">';
+    out += '</div>';
+    out += '<div class="rate-action-row">';
+    out += '<button class="rate-submit-btn" id="rsb-' + ri + '" onclick="submitRate(' + ri + ')">';
+    out += '<div class="btn-ring"></div><span class="btxt">✓ Save Rate</span></button>';
+    out += '</div>';
+    out += '<div class="rate-save-note" id="rsn-' + ri + '"></div>';
+    out += '</div>'; // .rate-zone
+
+    out += '</div>'; // .ocard
+    return out;
+  }).join('');
+
+  ge('cards').innerHTML = html;
+
+  // Only auto-focus rate input if search box is NOT active
+  setTimeout(function() {
+    if (document.activeElement && document.activeElement.id === 'srch-inp') return;
+    if (list.length) {
+      var first = ge('ri-' + list[0].ri);
+      if (first) first.focus();
+    }
+  }, 120);
+}
+
+function peerBox(label, val) {
+  var vHtml = val && val.toString().trim()
+    ? '<div class="peer-val">₹' + h(val) + '</div>'
+    : '<div class="peer-val empty-val">Not set</div>';
+  return '<div class="peer-box"><div class="peer-lbl">' + h(label) + '</div>' + vHtml + '</div>';
+}
+
+/* ── ENTER key on rate input ── */
+function rateKeydown(e, ri) {
+  if (e.key === 'Enter' || e.keyCode === 13) {
+    e.preventDefault();
+    submitRate(ri);
+  }
+}
+
+/* ── SUBMIT RATE ── */
+function submitRate(ri) {
+  var inp = ge('ri-' + ri);
+  var btn = ge('rsb-' + ri);
+  var note = ge('rsn-' + ri);
+  var val = inp ? inp.value.trim() : '';
+
+  if (!val || isNaN(Number(val)) || Number(val) <= 0) {
+    inp.style.borderColor = 'var(--red)';
+    inp.focus();
+    setTimeout(function() { inp.style.borderColor = ''; }, 1400);
+    toast('Please enter a valid rate', 'wrn');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.classList.add('loading');
+  inp.classList.add('saving');
+  note.textContent = 'Saving…';
+
+  var params = {
+    action: 'updateMdRate',
+    sheet:  S.mode === 'powder' ? 'Powder' : 'Liquid',
+    row:    ri,
+    mdRate: val
+  };
+
+  apiCall(S.gasUrl, params)
+    .then(function(res) {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      inp.classList.remove('saving');
+
+      if (res.success) {
+        inp.classList.add('saved');
+        note.textContent = '✅ Saved at ' + (res.ts || new Date().toLocaleTimeString('en-IN'));
+        toast('Rate ₹' + val + ' saved!', 'ok');
+
+        // Remove this card after short delay
+        setTimeout(function() {
+          var card = ge('card-' + ri);
+          if (card) {
+            card.style.transition = 'opacity 0.35s, transform 0.35s';
+            card.style.opacity = '0';
+            card.style.transform = 'scale(0.96)';
+            setTimeout(function() {
+              if (card.parentNode) card.parentNode.removeChild(card);
+              // Update both arrays
+              S.records  = S.records.filter(function(r)  { return r.ri !== ri; });
+              S.filtered = S.filtered.filter(function(r) { return r.ri !== ri; });
+              ge('cb-num').textContent = S.records.length;
+              if (S.query) {
+                ge('srch-count').textContent = S.filtered.length + ' of ' + S.records.length + ' shown';
+              }
+              if (S.filtered.length === 0) {
+                ge('cards').innerHTML = S.query
+                  ? doneHTML('🔍', 'No results', 'No more records match "' + h(S.query) + '".')
+                  : doneHTML('🎉', 'All Done!', 'All pending rates approved. Tap ↻ to refresh.');
+              }
+            }, 360);
+          }
+        }, 900);
+
+      } else {
+        note.textContent = '❌ ' + (res.error || 'Save failed');
+        toast('❌ ' + (res.error || 'Save failed'), 'err');
+      }
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      inp.classList.remove('saving');
+      note.textContent = '❌ Network error';
+      toast('Network error: ' + err.message, 'err');
+    });
+}
+
+/* ── SEARCH ── */
+function onSearch(val) {
+  S.query = val.trim().toLowerCase();
+  var clr = ge('srch-clr');
+  if (S.query) clr.classList.add('show');
+  else         clr.classList.remove('show');
+  runSearch();
+}
+
+function clearSearch() {
+  ge('srch-inp').value = '';
+  onSearch('');
+}
+
+function runSearch() {
+  if (!S.query) {
+    S.filtered = S.records.slice();
+    ge('srch-count').textContent = '';
+    // Show all cards, hide nothing
+    S.records.forEach(function(r) {
+      var c = ge('card-' + r.ri);
+      if (c) c.style.display = '';
+    });
+    if (S.records.length === 0) {
+      ge('cards').innerHTML = doneHTML('🎉', 'All Done!', 'No pending rates. Tap ↻ to refresh.');
+    }
+    return;
+  }
+
+  var q = S.query;
+  S.filtered = S.records.filter(function(r) {
+    return (r.uid     && r.uid.toLowerCase().indexOf(q)     !== -1) ||
+           (r.ref     && r.ref.toLowerCase().indexOf(q)     !== -1) ||
+           (r.cust    && r.cust.toLowerCase().indexOf(q)    !== -1) ||
+           (r.product && r.product.toLowerCase().indexOf(q) !== -1) ||
+           (r.station && r.station.toLowerCase().indexOf(q) !== -1) ||
+           (r.sp      && r.sp.toLowerCase().indexOf(q)      !== -1);
+  });
+
+  // Show/hide existing cards — NO DOM rebuild, NO focus change
+  var matchIds = {};
+  S.filtered.forEach(function(r) { matchIds[r.ri] = true; });
+
+  S.records.forEach(function(r) {
+    var c = ge('card-' + r.ri);
+    if (c) c.style.display = matchIds[r.ri] ? '' : 'none';
+  });
+
+  ge('srch-count').textContent = S.filtered.length + ' of ' + S.records.length + ' shown';
+
+  // If nothing matches, show empty message inside cards div
+  if (S.filtered.length === 0) {
+    // Don't overwrite cards — just show a floating message
+    ge('srch-count').textContent = '0 results for "' + S.query + '"';
+  }
+}
+
+/* ── API CALL ── */
 function apiCall(baseUrl, params) {
   var qs = new URLSearchParams(params).toString();
   var url = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + qs;
@@ -955,447 +1183,56 @@ function apiCall(baseUrl, params) {
     });
 }
 
-/* ──────────────────────────────────────────────────────
-   FILTER + SEARCH
-────────────────────────────────────────────────────── */
-function setFilter(f) {
-  A.filter = f;
-
-  document.querySelectorAll('.fbtn').forEach(function(b) {
-    b.classList.toggle('active', b.dataset.f === f);
-  });
-
-  document.querySelectorAll('.stat-p').forEach(function(p) {
-    p.classList.toggle('active-stat', p.dataset.sf === f);
-  });
-
-  runFS();
-}
-
-function onSearch(v) {
-  A.query = v.trim().toLowerCase();
-  var clr = ge('srch-clr');
-  if (A.query) clr.classList.add('show');
-  else         clr.classList.remove('show');
-  runFS();
-}
-
-function clearSearch() {
-  ge('srch-inp').value = '';
-  onSearch('');
-}
-
-function runFS() {
-  var list = A.records;
-
-  if (A.filter !== 'all') {
-    list = list.filter(function(r) { return r.status === A.filter; });
-  }
-
-  if (A.query) {
-    var q = A.query;
-    list = list.filter(function(r) {
-      return r.uid.toLowerCase().indexOf(q)   !== -1 ||
-             r.ref.toLowerCase().indexOf(q)   !== -1 ||
-             r.cust.toLowerCase().indexOf(q)  !== -1;
-    });
-  }
-
-  A.filtered = list;
-  renderCards(list);
-}
-
-/* ──────────────────────────────────────────────────────
-   STATS
-────────────────────────────────────────────────────── */
-function updateStats() {
-  var c = { pending:0, review:0, approved:0, stopped:0 };
-  A.records.forEach(function(r) { if (c[r.status] !== undefined) c[r.status]++; });
-  ge('s-all').textContent      = 'All ('      + A.records.length + ')';
-  ge('s-pending').textContent  = 'Pending ('  + c.pending  + ')';
-  ge('s-review').textContent   = 'Review ('   + c.review   + ')';
-  ge('s-approved').textContent = 'Approved (' + c.approved + ')';
-  ge('s-stopped').textContent  = 'Stopped ('  + c.stopped  + ')';
-}
-
-/* ──────────────────────────────────────────────────────
-   RENDER CARDS
-────────────────────────────────────────────────────── */
-function renderCards(list) {
-  var c = ge('cards');
-  if (!list || !list.length) {
-    renderEmpty('No records found', 'Try a different search or filter');
-    return;
-  }
-  c.innerHTML = list.map(buildCard).join('');
-}
-
-function renderEmpty(h3, p) {
-  ge('cards').innerHTML =
-    '<div class="empty">' +
-      '<span class="empty-ico">📭</span>' +
-      '<h3>' + h(h3) + '</h3>' +
-      '<p>' + h(p) + '</p>' +
-    '</div>';
-}
-
-/* ── Build a single card ── */
-function buildCard(r) {
-  var ri  = r.ri;
-  var out = '';
-
-  out += '<div class="card s-' + r.status + '" id="card-' + ri + '">';
-  out += '<div class="cbody">';
-
-  // Top: chips + status tag
-  out += '<div class="ctop"><div class="ctags">';
-  if (r.uid) out += '<span class="ctag ctag-id">ID: '   + h(r.uid)  + '</span>';
-  if (r.ref) out += '<span class="ctag ctag-ref">REF: ' + h(r.ref)  + '</span>';
-  if (r.bill)out += '<span class="ctag ctag-bill">BILL: '+ h(r.bill) + '</span>';
-  out += '</div>' + sTag(r.status) + '</div>';
-
-  // Customer name + station
-  out += '<div class="cname">' + h(r.cust || '—') + '</div>';
-  if (r.station) out += '<div class="cstation">📍 ' + h(r.station) + '</div>';
-
-  // Info grid
-  out += '<div class="igrid">';
-  out += iCell('Product',  r.product);
-  out += iCell('Qty',      r.qty);
-  out += iCell('Packaging',r.pack);
-  out += iCell('Dispatch', r.dispatch);
-  out += iCell('Filled By',r.by);
-  out += '</div>';
-
-  // Sales rate
-  if (r.sRate) {
-    out += '<div class="rate-box">';
-    out += '<div class="rate-lbl">💰 Sales Person Rate</div>';
-    out += '<div class="rate-val">' + h(r.sRate) + '</div>';
-    out += '</div>';
-  }
-
-  // Comments
-  if (r.cmt1)   out += cmtBlk('Sales Comment', r.cmt1);
-  if (r.report) out += cmtBlk('Report Required', r.report);
-
-  // Approval rates
-  out += '<div class="appr-row">';
-  out += apprCell('Ashish Rate', r.rateA);
-  out += apprCell('Gaurav Rate', r.rateG);
-  out += '</div>';
-
-  // Final approval banner
-  if (r.approval) {
-    out += '<div class="fa-banner">';
-    out += '<span class="fa-lbl">✅ Final Approval by Sir</span>';
-    out += '<span class="fa-val">' + h(r.approval) + '</span>';
-    out += '</div>';
-  }
-
-  // Office / Production comments
-  if (r.offCmt || r.prdCmt) {
-    out += '<div class="op-row">';
-    out += '<div class="op-cell off">';
-    out += '<div class="op-lbl">💼 Office</div>';
-    out += '<div class="op-txt">' + (r.offCmt ? h(r.offCmt) : '<em style="opacity:.4">—</em>') + '</div>';
-    out += '</div>';
-    out += '<div class="op-cell prd">';
-    out += '<div class="op-lbl">🏭 Production</div>';
-    out += '<div class="op-txt">' + (r.prdCmt ? h(r.prdCmt) : '<em style="opacity:.4">—</em>') + '</div>';
-    out += '</div>';
-    out += '</div>';
-  }
-
-  // Edit expand button
-  out += '<button class="xbtn" id="xb-' + ri + '" onclick="toggleEdit(' + ri + ')">' +
-    '✏️ Edit &amp; Update Record' +
-    '<span class="xarrow">▼</span>' +
-    '</button>';
-
-  out += '</div>'; // .cbody
-
-  // Footer
-  out += '<div class="cfoot">';
-  out += '<span class="cfoot-ts">'  + (r.ts      ? '📅 ' + h(r.ts)      : '') + '</span>';
-  out += '<span class="cfoot-upd" id="fupd-' + ri + '">' + (r.updated ? '🔄 ' + h(r.updated) : '') + '</span>';
-  out += '</div>';
-
-  // Edit section
-  out += buildEdit(r);
-
-  out += '</div>'; // .card
-  return out;
-}
-
-function buildEdit(r) {
-  var ri = r.ri;
-  var out = '<div class="esect" id="es-' + ri + '">';
-  out += '<div class="ehdr">✏️ Update Record — Row ' + ri + '<div class="ehdr-line"></div></div>';
-
-  // Rate fields
-  out += '<div class="frow2">';
-  out += fg('Rate by Ashish Mukherjee',
-    '<input class="fi" type="text" id="f-rateA-' + ri + '" value="' + h(r.rateA) + '" placeholder="e.g. 1250">');
-  out += fg('Rate by Gaurav Ji',
-    '<input class="fi" type="text" id="f-rateG-' + ri + '" value="' + h(r.rateG) + '" placeholder="e.g. 1200">');
-  out += '</div>';
-
-  out += fg('✅ Final Approval by Sir',
-    '<input class="fi" type="text" id="f-approval-' + ri + '" value="' + h(r.approval) + '" placeholder="Name or approval note…">');
-
-  out += fg('💼 Comment for Office',
-    '<textarea class="ft" id="f-offCmt-' + ri + '" placeholder="Office instructions…">' + h(r.offCmt) + '</textarea>');
-
-  out += fg('🏭 Comment for Production',
-    '<textarea class="ft" id="f-prdCmt-' + ri + '" placeholder="Production instructions…">' + h(r.prdCmt) + '</textarea>');
-
-  // Stop toggle
-  out += '<div class="stop-row">';
-  out += '<div class="stop-lbl">🚫 Mark Order as STOP</div>';
-  out += '<label class="tog"><input type="checkbox" id="f-stop-' + ri + '"' + (r.stop ? ' checked' : '') + '>';
-  out += '<span class="tog-track"></span></label>';
-  out += '</div>';
-
-  // Save button
-  out += '<button class="savebtn" id="sb-' + ri + '" onclick="doUpdate(' + ri + ')">';
-  out += '<div class="btn-ring"></div><span class="btxt">💾 Save to Google Sheet</span></button>';
-  out += '<div class="save-note" id="sn-' + ri + '">' +
-    (r.updated ? 'Last saved: ' + h(r.updated) : 'Not yet saved via app') + '</div>';
-
-  out += '</div>';
-  return out;
-}
-
-/* ──────────────────────────────────────────────────────
-   TOGGLE EDIT SECTION
-────────────────────────────────────────────────────── */
-function toggleEdit(ri) {
-  var es  = ge('es-' + ri);
-  var xb  = ge('xb-' + ri);
-  var open = es.classList.contains('open');
-
-  if (open) {
-    es.classList.remove('open');
-    xb.classList.remove('open');
-  } else {
-    es.classList.add('open');
-    xb.classList.add('open');
-    setTimeout(function() {
-      es.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 80);
-  }
-}
-
-/* ──────────────────────────────────────────────────────
-   SUBMIT UPDATE
-────────────────────────────────────────────────────── */
-function doUpdate(ri) {
-  var btn = ge('sb-' + ri);
-
-  // Collect form values
-  var params = {
-    action:    'update',
-    row:       ri,
-    rateA:     gv('f-rateA-'    + ri),
-    rateG:     gv('f-rateG-'    + ri),
-    approval:  gv('f-approval-' + ri),
-    offCmt:    gv('f-offCmt-'   + ri),
-    prdCmt:    gv('f-prdCmt-'   + ri),
-    stop:      ge('f-stop-' + ri).checked ? 'STOP' : ''
-  };
-
-  // Loading state
-  btn.disabled = true;
-  btn.classList.add('loading');
-
-  apiCall(A.gasUrl, params)
-    .then(function(res) {
-      btn.disabled = false;
-      btn.classList.remove('loading');
-
-      if (res.success) {
-        toast('✅ Saved to Google Sheet!', 'ok');
-
-        // Update footer + note
-        ge('sn-' + ri).textContent   = 'Last saved: ' + res.ts;
-        ge('fupd-' + ri).textContent = '🔄 ' + res.ts;
-
-        // Sync local state & re-render
-        var rec = A.records.find(function(r) { return r.ri === ri; });
-        if (rec) {
-          rec.rateA    = params.rateA;
-          rec.rateG    = params.rateG;
-          rec.approval = params.approval;
-          rec.offCmt   = params.offCmt;
-          rec.prdCmt   = params.prdCmt;
-          rec.stop     = params.stop;
-          rec.updated  = res.ts;
-          rec.status   = localStatus(rec);
-        }
-
-        updateStats();
-        runFS(); // re-render with updated card colours
-
-      } else {
-        toast('❌ ' + (res.error || 'Update failed'), 'err');
-      }
-    })
-    .catch(function(err) {
-      btn.disabled = false;
-      btn.classList.remove('loading');
-      toast('❌ Network error: ' + err.message, 'err');
-    });
-}
-
-/* ──────────────────────────────────────────────────────
-   SETTINGS PANEL
-────────────────────────────────────────────────────── */
+/* ── SETTINGS ── */
 function openSettings() {
-  updateShareDisplay();
+  ge('gas-url-inp').value = ls('gasUrl') || DEFAULT_GAS_URL;
   ge('settings-overlay').classList.add('show');
 }
 
-function closeSettings() {
-  ge('settings-overlay').classList.remove('show');
+function closeSettings() { ge('settings-overlay').classList.remove('show'); }
+function closeSettingsOuter(e) { if (e.target === ge('settings-overlay')) closeSettings(); }
+
+function saveUrl() {
+  var val = ge('gas-url-inp').value.trim();
+  if (!val) { toast('URL cannot be empty', 'wrn'); return; }
+  lsSet('gasUrl', val);
+  S.gasUrl = val;
+  toast('GAS URL saved! ✅', 'ok');
+  closeSettings();
 }
 
-function closeSettingsOuter(e) {
-  if (e.target === ge('settings-overlay')) closeSettings();
+/* ── HELPERS ── */
+function ge(id) { return document.getElementById(id); }
+function h(s) {
+  if (s === null || s === undefined) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
+function ls(k) { try { return localStorage.getItem(k); } catch(e) { return null; } }
+function lsSet(k,v) { try { localStorage.setItem(k,v); } catch(e) {} }
 
-function updateShareDisplay() {
-  var shareUrl = location.origin + location.pathname;
-  ge('share-url-display').textContent = shareUrl;
-}
-
-function copyShareUrl() {
-  var shareUrl = location.origin + location.pathname;
-  var btn = ge('copy-btn');
-
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(shareUrl).then(function() {
-      btn.textContent = '✅ Copied!';
-      btn.classList.add('copied');
-      setTimeout(function() {
-        btn.textContent = 'Copy';
-        btn.classList.remove('copied');
-      }, 2200);
-    });
-  } else {
-    // Fallback for older mobile browsers
-    var ta = document.createElement('textarea');
-    ta.value = shareUrl;
-    ta.style.cssText = 'position:fixed;opacity:0;';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    btn.textContent = '✅ Copied!';
-    btn.classList.add('copied');
-    setTimeout(function() {
-      btn.textContent = 'Copy';
-      btn.classList.remove('copied');
-    }, 2200);
-  }
-
-  toast('Share link copied! 🎉', 'ok');
-}
-
-
-
-/* ──────────────────────────────────────────────────────
-   TOAST
-────────────────────────────────────────────────────── */
-function toast(msg, type) {
-  type = type || 'ok';
-  var icons = { ok:'✅', err:'❌', wrn:'⚠️' };
-  var el = document.createElement('div');
-  el.className = 'toast ' + type;
-  el.innerHTML = '<span>' + (icons[type]||'ℹ️') + '</span><span>' + h(msg) + '</span>';
-  ge('toasts').appendChild(el);
-
-  setTimeout(function() {
-    el.style.animation = 'tOut 0.28s ease forwards';
-    setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
-  }, 3500);
-}
-
-/* ──────────────────────────────────────────────────────
-   LAYOUT ADJUSTMENT (sticky bars)
-────────────────────────────────────────────────────── */
-function adjustLayout() {
-  var hdr    = ge('hdr').offsetHeight;
-  var stats  = ge('stats').offsetHeight;
-  var sbar   = ge('searchbar').offsetHeight;
-  var total  = hdr + stats + sbar + 10;
-  ge('content').style.paddingTop  = total + 'px';
-  ge('searchbar').style.top       = (hdr + stats) + 'px';
-}
-
-/* ──────────────────────────────────────────────────────
-   SPLASH HELPERS
-────────────────────────────────────────────────────── */
-function setSplash(msg) { ge('splash-msg').textContent = msg; }
 function hideSplash() {
   var sp = ge('splash');
   sp.classList.add('gone');
   setTimeout(function() { sp.style.display = 'none'; }, 440);
 }
 
-
-/* ──────────────────────────────────────────────────────
-   CLIENT STATUS (mirrors GAS logic)
-────────────────────────────────────────────────────── */
-function localStatus(r) {
-  if (r.stop)     return 'stopped';
-  if (r.approval) return 'approved';
-  if (r.rateA || r.rateG) return 'review';
-  return 'pending';
+function doneHTML(icon, title, sub) {
+  return '<div class="done-state"><div class="done-icon">' + icon + '</div>' +
+    '<div class="done-title">' + h(title) + '</div>' +
+    '<div class="done-sub">' + h(sub) + '</div></div>';
 }
 
-/* ──────────────────────────────────────────────────────
-   HTML BUILDER HELPERS
-────────────────────────────────────────────────────── */
-function sTag(s) {
-  var lbl = { pending:'⏳ Pending', review:'🔄 In Review', approved:'✅ Approved', stopped:'🚫 Stopped' };
-  return '<span class="stag stag-' + s + '">' + (lbl[s] || s) + '</span>';
+function toast(msg, type) {
+  type = type || 'ok';
+  var el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  ge('toasts').appendChild(el);
+  setTimeout(function() {
+    el.style.animation = 'tOut 0.28s ease forwards';
+    setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
+  }, 3500);
 }
-
-function iCell(label, val) {
-  if (!val) return '';
-  return '<div class="icell"><div class="ilbl">' + h(label) + '</div><div class="ival">' + h(val) + '</div></div>';
-}
-
-function cmtBlk(label, txt) {
-  if (!txt) return '';
-  return '<div class="cmt-blk"><div class="cmt-lbl">' + h(label) + '</div><div class="cmt-txt">' + h(txt) + '</div></div>';
-}
-
-function apprCell(label, val) {
-  return '<div class="appr-cell"><div class="appr-lbl">' + h(label) + '</div>' +
-    '<div class="appr-val' + (val ? '' : ' mt') + '">' + (val ? h(val) : 'Not set') + '</div></div>';
-}
-
-function fg(label, inputHtml) {
-  return '<div class="fg"><label class="fl">' + h(label) + '</label>' + inputHtml + '</div>';
-}
-
-/* ──────────────────────────────────────────────────────
-   UTILITIES
-────────────────────────────────────────────────────── */
-function ge(id) { return document.getElementById(id); }
-
-// HTML escape (prevents XSS)
-function h(s) {
-  if (s === null || s === undefined) return '';
-  return String(s)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
-
-// Get input value by id
-function gv(id) { var e = ge(id); return e ? e.value.trim() : ''; }
 </script>
 </body>
 </html>
